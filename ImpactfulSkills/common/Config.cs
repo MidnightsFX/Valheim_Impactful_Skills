@@ -304,6 +304,10 @@ namespace ImpactfulSkills
         public static ConfigEntry<bool> EnableSwimStaminaCostReduction;
         public static ConfigEntry<int> SwimStaminaReductionLevel;
         public static ConfigEntry<float> SwimStaminaCostReductionFactor;
+        public static ConfigEntry<bool> EnableSwimEquipment;
+        public static ConfigEntry<int> SwimEquipmentRequiredLevel;
+        public static ConfigEntry<bool> EnableSwimRangedWeapons;
+        public static ConfigEntry<int> SwimRangedWeaponsRequiredLevel;
         public static ConfigEntry<bool> SwimmingBonusesPastLevel100;
 
         public static ConfigEntry<bool> EnableBlocking;
@@ -650,6 +654,10 @@ namespace ImpactfulSkills
             SwimmingSpeedFactor = BindServerConfig("Swimming", "SwimmingSpeedFactor", 3.0f, "How much swimming speed is increased based on your swimming level. This is modified by your characters swimming level. At skill level 100 the full value is in effect.", false, 0.1f, 10f);
             SwimStaminaReductionLevel = BindServerConfig("Swimming", "SwimStaminaReductionLevel", 50, "The level that swim stamina cost reductions start being applied based on your skill", false, 0, 100);
             SwimStaminaCostReductionFactor = BindServerConfig("Swimming", "SwimStaminaCostReductionFactor", 0.5f, "How much swim stamina cost is reduced based on your swimming level. This is modified by your characters swimming level. At skill level 100 the full value is in effect.", false, 0.1f, 1f);
+            EnableSwimEquipment = BindServerConfig("Swimming", "EnableSwimEquipment", true, "Lets you keep weapons, tools, shields and torches in your hands and use them while swimming, once your swimming reaches SwimEquipmentRequiredLevel. Ranged weapons and attacks also need EnableSwimRangedWeapons.");
+            SwimEquipmentRequiredLevel = BindServerConfig("Swimming", "SwimEquipmentRequiredLevel", 10, "The swimming level at which you can hold and use weapons and tools while swimming.", false, 0, 100);
+            EnableSwimRangedWeapons = BindServerConfig("Swimming", "EnableSwimRangedWeapons", true, "Lets you also use ranged weapons and ranged attacks while swimming, once your swimming reaches SwimRangedWeaponsRequiredLevel: bows, crossbows, magic staffs, bombs, thrown spears and casting a fishing rod. Off keeps them out of the water at any level.");
+            SwimRangedWeaponsRequiredLevel = BindServerConfig("Swimming", "SwimRangedWeaponsRequiredLevel", 75, "The swimming level at which ranged weapons and ranged attacks can be used while swimming. Needs EnableSwimEquipment, and SwimEquipmentRequiredLevel reached, as well.", false, 0, 100);
             SwimmingBonusesPastLevel100 = BindServerConfig("Swimming", "SwimmingBonusesPastLevel100", false, PastLevel100Description("Swim"));
 
 

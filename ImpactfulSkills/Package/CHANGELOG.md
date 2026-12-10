@@ -1,3 +1,10 @@
+**0.28.0**
+---
+```
+- Skilled swimmers can now hold and use weapons, tools, shields and torches in the water.
+- Expert swimmers can also use bows, crossbows, staffs and other ranged weapons while swimming.
+```
+
 **0.27.0**
 ---
 ```

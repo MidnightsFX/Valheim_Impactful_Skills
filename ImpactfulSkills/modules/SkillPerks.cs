@@ -225,6 +225,15 @@ namespace ImpactfulSkills.patches
                 () => ValConfig.EnableSwimming.Value && ValConfig.EnableSwimStaminaCostReduction.Value,
                 () => ValConfig.SwimStaminaReductionLevel.Value,
                 (_, factor) => factor * 100 >= ValConfig.SwimStaminaReductionLevel.Value);
+            Add(Skills.SkillType.Swim, "$unlock_swim_equipment",
+                () => ValConfig.EnableSwimming.Value && ValConfig.EnableSwimEquipment.Value,
+                () => ValConfig.SwimEquipmentRequiredLevel.Value,
+                (_, factor) => factor * 100f >= ValConfig.SwimEquipmentRequiredLevel.Value);
+            // Ranged weapons also need the equipment level.
+            Add(Skills.SkillType.Swim, "$unlock_swim_ranged",
+                () => ValConfig.EnableSwimming.Value && ValConfig.EnableSwimEquipment.Value && ValConfig.EnableSwimRangedWeapons.Value,
+                () => Mathf.Max(ValConfig.SwimRangedWeaponsRequiredLevel.Value, ValConfig.SwimEquipmentRequiredLevel.Value),
+                (_, factor) => factor * 100f >= Mathf.Max(ValConfig.SwimRangedWeaponsRequiredLevel.Value, ValConfig.SwimEquipmentRequiredLevel.Value));
 
             // Crafting.cs durability saves, CraftableBonus and material returns, Cooking.cs food decay, streak and stamina regen
             Add(Skills.SkillType.Crafting, "$unlock_durability_saves",

@@ -141,8 +141,10 @@ The run skill now increases your movement speed when running. Instead of only re
 [size=4][b]Swimming[/b][/size]
 
 [list]
+[*]10 - Weapons, tools, shields and torches stay in your hands while you swim, and you can equip and use them in the water (configurable with EnableSwimEquipment and SwimEquipmentRequiredLevel).[/*]
 [*]25 - Swimming speed grows with your skill (configurable with SwimSpeedRequiredLevel and SwimmingSpeedFactor).[/*]
 [*]50 - Swimming uses less stamina, up to 50% less at level 100 (configurable with SwimStaminaReductionLevel and SwimStaminaCostReductionFactor).[/*]
+[*]75 - Ranged weapons and attacks work in the water too: bows, crossbows, magic staffs, bombs, thrown spears and casting a fishing rod. Until then they are put away when you start swimming, and a spear can stab but not be thrown (configurable with EnableSwimRangedWeapons and SwimRangedWeaponsRequiredLevel).[/*]
 [/list]
 
 
