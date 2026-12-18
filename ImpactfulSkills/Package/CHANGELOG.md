@@ -1,3 +1,12 @@
+**0.29.0**
+---
+```
+- Improves Epicloot tooltip compatibility
+	- Masterwork and lightweight tooltips now show correctly
+	- The stamina cost in weapon tooltips now includes Epic Loot enchantments
+	- Upgrading an item with Epic Loot installed no longer loses the masterwork or lightweight effects.
+```
+
 **0.28.0**
 ---
 ```

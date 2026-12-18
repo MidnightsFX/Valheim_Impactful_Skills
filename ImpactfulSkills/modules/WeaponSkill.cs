@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection.Emit;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Linq;
 using System;
 using static ItemDrop;
@@ -18,32 +19,35 @@ namespace ImpactfulSkills.patches
         [HarmonyPatch(typeof(ItemDrop.ItemData), nameof(ItemDrop.ItemData.GetTooltip), new Type[] { typeof(ItemData), typeof(int), typeof(bool), typeof(float), typeof(int), typeof(bool) })]
         public static class ItemDisplay
         {
+            // An item with m_appendToolTip builds its tooltip by concatenating a nested GetTooltip(appending: true) for the
+            // appended item, so the outer call sees lines this postfix already annotated on the inner one. Those belong to
+            // the appended item and are left as they are. Epic Loot recolours the annotation, so it is found by its shape.
+            private static readonly Regex Annotated = new Regex(@"\(\d+\)</color>");
+
             public static void Postfix(ItemData item, ref String __result) {
                 // Guard clause due to the postfixed method also having scenarios it can be called without the player defined
                 if (ValConfig.EnableWeaponSkill.Value == false || Player.m_localPlayer == null) { return; }
-                List<String> entry_lines = __result.Split('\n').ToList();
-                List<String> result_lines = new List<string>(entry_lines);
-                for (int i = 0; i < entry_lines.Count; i++) {
-                    // Logger.LogDebug($"Checking line: {entry_lines[i]}");
-                    // An item with m_appendToolTip builds its tooltip by concatenating a nested GetTooltip(appending: true)
-                    // for the appended item, so the outer call sees lines this postfix already annotated on the inner one.
-                    // Those belong to the appended item, not to `item` - leave them as the inner pass wrote them.
-                    if (entry_lines[i].Contains("<color=yellow>")) { continue; }
-                    if (entry_lines[i].Contains("item_staminause")) {
-                        float player_skill = Player.m_localPlayer.GetSkillFactor(item.m_shared.m_skillType);
-                        result_lines[i] = "$item_staminause: <color=orange>" + item.m_shared.m_attack.m_attackStamina + "</color> <color=yellow>(" + Mathf.RoundToInt(ModifyWeaponStaminaCostBySkillLevelInheritFactor(item.m_shared.m_attack.m_attackStamina, 0.33f, player_skill)) + ")</color>";
-                        continue;
-                    }
-                    if (entry_lines[i].Contains("item_staminahold"))
-                    {
-                        // Vanilla reads the item's own skill for the draw drain, not always Bows.
-                        float player_skill = Player.m_localPlayer.GetSkillFactor(item.m_shared.m_skillType);
-                        float draw_drain = item.m_shared.m_attack.m_drawStaminaDrain;
-                        result_lines[i] = "$item_staminahold: <color=orange>" + draw_drain + "</color> <color=yellow>(" + Mathf.RoundToInt(draw_drain * (1f - BowDrawStaminaReduction(0.33f, player_skill))) + ")</color>/s";
-                        continue;
-                    }
+                string[] lines = __result.Split('\n');
+                bool changed = false;
+                for (int i = 0; i < lines.Length; i++) {
+                    bool attack = lines[i].Contains("item_staminause");
+                    if ((attack == false && lines[i].Contains("item_staminahold") == false) || Annotated.IsMatch(lines[i])) { continue; }
+                    // Epic Loot's Bloodlust shows a health cost on the stamina line, in red, which the skill does not lower.
+                    if (lines[i].Contains("<color=red>")) { continue; }
+
+                    // The number already on the line is the one to reduce: another mod (Epic Loot's enchantments) may have
+                    // lowered the item's cost, and the skill's reduction applies on top of that.
+                    int end = lines[i].IndexOf("</color>", StringComparison.Ordinal);
+                    int start = end < 0 ? -1 : lines[i].LastIndexOf('>', end) + 1;
+                    if (start <= 0 || float.TryParse(lines[i].Substring(start, end - start).Replace("/s", "").Trim(), out float cost) == false) { continue; }
+
+                    // Vanilla reads the item's own skill for the draw drain too, not always Bows.
+                    float player_skill = Player.m_localPlayer.GetSkillFactor(item.m_shared.m_skillType);
+                    float reduced = attack ? ModifyWeaponStaminaCostBySkillLevelInheritFactor(cost, 0.33f, player_skill) : cost * (1f - BowDrawStaminaReduction(0.33f, player_skill));
+                    lines[i] = lines[i].Insert(end + "</color>".Length, $" <color=yellow>({Mathf.RoundToInt(reduced)})</color>");
+                    changed = true;
                 }
-                __result = String.Join("\n", result_lines);
+                if (changed) { __result = String.Join("\n", lines); }
             }
         }
 

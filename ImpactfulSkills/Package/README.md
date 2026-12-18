@@ -211,6 +211,8 @@ The game now decides each refinement's outcome in advance, separately for every 
 
 With Reforged Potential installed, forging's odds replace its Upgrade Chance and Break Chance settings. Set EnableRefinementBonus to false to use Reforged Potential's odds instead, along with its own level limits rather than forging's refinement decay.
 
+With Epic Loot installed, masterwork and lightweight show in its tooltips too, and upgrading an enchanted item keeps them.
+
 ### Blood Magic
 
 Blood magic now gives XP for the shield for damage taken, in addition to 1 xp when the shield is broken.

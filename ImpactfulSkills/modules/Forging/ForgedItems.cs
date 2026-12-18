@@ -221,6 +221,7 @@ namespace ImpactfulSkills.patches
             }
 
             [HarmonyPostfix]
+            [HarmonyAfter(compatibility.EpicLoot.PluginGUID)]
             private static void Postfix(Inventory __instance, string name, ItemDrop.ItemData __result) {
                 CraftContext craft = PendingCraft;
                 HashSet<ItemDrop.ItemData> itemsBefore = ItemsBefore;
@@ -322,6 +323,7 @@ namespace ImpactfulSkills.patches
         [HarmonyPatch(typeof(ItemDrop.ItemData), nameof(ItemDrop.ItemData.GetTooltip), new Type[] { typeof(ItemDrop.ItemData), typeof(int), typeof(bool), typeof(float), typeof(int), typeof(bool) })]
         private static class ForgedItemTooltipPatch
         {
+            [HarmonyAfter(compatibility.EpicLoot.PluginGUID)]
             private static void Postfix(ItemDrop.ItemData item, ref string __result) {
                 if (item == null || item.m_customData == null || item.m_customData.Count == 0) { return; }
 
@@ -329,7 +331,8 @@ namespace ImpactfulSkills.patches
                 bool lightweight = LightweightActive(item);
                 if (masterwork == false && lightweight == false) { return; }
 
-                StringBuilder tooltip = new StringBuilder(__result);
+                // Running after Epic Loot also means after its pass that folds runs of blank lines into one.
+                StringBuilder tooltip = new StringBuilder(__result.TrimEnd('\n', '\r'));
                 tooltip.Append('\n');
                 if (masterwork) {
                     tooltip.Append($"\n<color=#E8B04A>{Translate("$forging_masterwork")}</color>: {StatBonusText(item, ValConfig.MasterworkStatBonus.Value)}");
