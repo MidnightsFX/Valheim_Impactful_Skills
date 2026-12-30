@@ -57,16 +57,20 @@ From an early level (default 12) a healthy plant shows roughly how long it has l
 Additionally at a moderate level of gathering you gain AOE harvesting (default 25) which increases in range with your skill. Gathering skill also increases the range at which you can harvest with the scythe, reaching over 3x as far as AOE harvesting by hand at level 100 (configurable with ScytheHarvestRangeMultiplier).
 Multi-planting unlocks at the same level (default 25), and the size of the planting grid grows in steps as your skill rises.
 Farming also pays for the cultivator: planting costs full stamina at Farming 0 and nothing at all at Farming 100, and every plant in a grid costs the same as one placed by hand (configurable with PlantingCostStaminaReduction).
-At a higher level (default 50) your plants stop caring about the biome they are in, so crops you tend can grow anywhere you can cultivate ground - including the cold of the Mountains and Deep North and the heat of the Ashlands.
+At a higher level (default 50) your plants stop caring about the biome they are in, so crops you tend can grow anywhere you can cultivate ground - including the cold of the Mountains and Deep North and the heat of the Ashlands. In the Deep North, clear the snow instead of cultivating the ground.
 
 | Farming 0 | Farming 50 | Farming 100 |
 | ------------- | ------------- | ------------- |
 | ![gather_0](https://github.com/MidnightsFX/Valheim_Impactful_Skills/blob/master/ImpactfulSkills/Art/farming_0.gif?raw=true) | ![gather_50](https://github.com/MidnightsFX/Valheim_Impactful_Skills/blob/master/ImpactfulSkills/Art/farming_50.gif?raw=true) | ![gather_100](https://github.com/MidnightsFX/Valheim_Impactful_Skills/blob/master/ImpactfulSkills/Art/farming_100.gif?raw=true) |
 
+### Combat bonuses
+
+Server admins can turn off every combat bonus at once with EnableCombatBonuses: the weapon skill, blocking, sneak attack, blood magic and elemental magic changes below, including quick equip and the extra XP from fighting. Combat then works as it does in the base game.
+
 ### Weapon Skills
 
 All weapon skills now give a corresponding reduction to their stamina cost that is configurable (default 50% at level 100).
-Vanilla provides a bonus of 33% at level 100, which is somewhat hidden. This makes it configurable and visibile on item tooltips.
+Vanilla provides a bonus of 33% at level 100, which is somewhat hidden. This makes it configurable and visible on item tooltips.
 Parrying provides a tiny bit of bonus XP.
 Crossbow hits grant more XP the further away the target is, up to 500% bonus XP at 150m (configurable with CrossbowDistanceXPMaxBonus and CrossbowDistanceXPMaxDistance).
 Bow hits also grant more XP for distance, on a sharper curve: nothing inside 15m, then climbing steeply to 800% bonus XP at 100m, since long arrow shots are harder to land (configurable with BowDistanceXPMinDistance, BowDistanceXPMaxDistance, BowDistanceXPMaxBonus and BowDistanceXPCurve).
@@ -92,7 +96,7 @@ Blocking makes your shield stronger and blocking less tiring.
 
 Increases speed based on your sneaking skill.
 - Level 25 (configurable) of sneaking increases the damage of sneak attacks, melee and ranged alike, up to triple the weapon's normal sneak attack bonus at level 100 (configurable with SneakBackstabBonusFactor).
-- Level 50 (configurable) of sneaking starts applying a reduction to your noise generated (similar to how the troll armor works).
+- Level 50 (configurable) of sneaking starts making your movement quieter: walking, running, jumping, dodging and swimming. Attacking, mining, chopping and building stay as loud as ever.
 
 | Sneak 0 | Sneak 50 | Sneak 100 |
 | ------------- | ------------- | ------------- |
@@ -118,14 +122,14 @@ The run skill now increases your movement speed when running. Instead of only re
 ### Voyager (new skill)
 
 Voyager increases your potential speed when sailing in a boat. Along with increasing your ability to handle close hauling, when sailing almost against the wind.
-Provides a bonus to your rowing speed that scales with player skill also.
+Provides a bonus to your rowing speed that scales with player skill also. A boat always sails with the skill of the best sailor aboard, whoever is steering.
 
-- Innate - Multiple players on a boat each provide a small bonus to boat speed (scales with everyones skill levels)
+- Innate - Everyone else aboard adds a small bonus to sailing speed (scales with their own skill levels)
 - Innate - You explore more of the map around you while sailing, up to 4x the radius at level 100 (configurable with VoyagerIncreaseExplorationRadius)
 - 25 - Paddle speed increased (scales with level)
 - 35 - Damage done to boat reduced (scales with level)
 - 50 - Reduces penalty from sailing almost against the wind (scales with level). The ship HUD's wind ring shades in the angles you have won back
-- 75 - Boat you are aboard does not recieve damage from impact
+- 75 - Boat you are aboard does not receive damage from impact
 
 | Voyager 0 | Voyager 50 | Voyager 100 |
 | ------------- | ------------- | ------------- |
@@ -182,14 +186,14 @@ Recipes that turn fish into gear reward you differently - see Crafting below.
 The crafting skill now pays off well beyond the base game's small bonus.
 
 - 25 - Weapons, tools and shields sometimes use no durability when you use them, up to a 25% chance at level 100 (configurable with DurabilitySaveLevel and ChanceForDurabilityLossPrevention).
-- 50 - Crafting has a chance to make bonus items, up to 30% at level 100, with up to 3 extra from a single craft. Recipes that make several items at once, like arrows or nails, give a quarter of a batch per bonus (configurable with CraftingBonusCraftsLevel, CraftingBonusChance and CraftingMaxBonus).
+- 50 - Crafting has a chance to make bonus items, up to 30% at level 100, with up to 3 extra from a single craft. Every craft of a multicraft rolls on its own, and below this level the base game's own small bonus still applies. Recipes that make several items at once, like arrows or nails, give a quarter of a batch per bonus (configurable with CraftingBonusCraftsLevel, CraftingBonusChance and CraftingMaxBonus).
 - 75 - Crafting and upgrading have a chance to give back some of the materials, up to a 15% chance to get back 30% of each ingredient at level 100 (configurable with CraftingMaterialReturnsLevel, ChanceForMaterialReturn and MaxCraftingMaterialReturnPercent).
 
 A handful of items carry a quality level that has nothing to do with upgrades: every fish has one, and so does every base Ashlands weapon you have poured resources into. Spend one of those on a recipe that produces equipment and the quality now carries through to what you make, instead of being thrown away.
 
 The quality you get is the average quality of the ingredients you spent, rounded down, and it still respects your crafting station - a level 1 workbench cannot turn out level 4 gear no matter how good your fish were. Twelve prize fish make an upgraded fishing hat; twelve scraps make the same hat the base game gives you. Infusing an Ashlands weapon carries its stars over rather than resetting it to one, which in the base game quietly destroys every upgrade you had put into it.
 
-The crafting panel shows the quality you are about to get before you press craft, and crafting always spends the lowest quality ingredient that covers the recipe, so your best one is only ever used when it is the only one you have.
+The crafting panel shows the quality you are about to get before you press craft, and crafting always spends the lowest quality ingredient that covers the recipe, so your best one is only ever used when it is the only one you have. Items you are wearing, and enchanted, masterwork or lightweight ones, are only used when nothing else covers the cost.
 
 ### Forging (new skill)
 
@@ -199,7 +203,7 @@ Forging is trained by crafting at the workbench, forge, black forge and galdr ta
 
 - Innate - Better odds at the Forge of Potential (scales with level). At level 100 a refinement succeeds 85% of the time instead of 65%, a failed refinement lowers the item's level instead of destroying it, and an item that does break returns 70% of the materials of all its levels instead of 35%. Refining past level 10 gets harder with every level: lower odds, fewer materials back, and failures increasingly destroy the item. An item above its normal max level returns only the materials of the levels up to that max (set CapRefinedBreakRefund to false to turn this off). The odds are shown when you select an item at the forge.
 - 25 - When you use a forge, or workbench it is considered 1 level higher.
-- 50 - When you use a black forge, or galdur table it is considered 1 level higher.
+- 50 - When you use a black forge, or galdr table it is considered 1 level higher.
 - 75 - Masterwork: weapons you craft or upgrade deal 10% more damage, armor gives 10% more armor and shields 10% more block power
 - 90 - Lightweight: weapons, armor and shields you craft or upgrade weigh 90% less, and their movement speed penalty is halved. Equipment without a movement penalty gets another 5% damage, armor or block power instead
 
@@ -226,13 +230,13 @@ Once your elemental magic reaches ElementalMagicSpreadReductionLevel (25 by defa
 
 ### Animal Whisper (new skill)
 
-Taming reduces the amount of time it takes to tame creatures, up to 6x faster at level 100 (AnimalTamingSpeedFactor). In multiplayer it is the player closest to the creature whose skill speeds it up and who gains the taming XP. It also multiplies the loot you get from slaughtering tamed creatures, removing the need for massive creature farms. 
+Taming reduces the amount of time it takes to tame creatures, up to 6x faster at level 100 (AnimalTamingSpeedFactor). In multiplayer it is the player closest to the creature whose skill speeds it up and who gains the taming XP. It also multiplies the loot from slaughtering tamed creatures, by the skill of whoever kills it, removing the need for massive creature farms. 
 The bonus scales off what the animal would actually have dropped, so it accounts for its star level, the world resource rate, and any loot changes from other mods.
 Breeding gives XP
 
 While you are taming a creature, its taming progress is shown just above your stamina bar, so you can follow it from a distance. It shows the creature you are looking at, or else the closest one being tamed within TamingProgressDisplayRange (40m by default). Each player can turn this off with EnableTamingProgressDisplay.
 
-You can hand-feed a creature you are taming: look at it and use a food it eats from your hotbar. Each feeding feeds it and adds 2% of its taming at level 0, up to 10% at level 100 (TamingHandFeedMinPercent and TamingHandFeedMaxPercent). A creature can be hand-fed once every 30 seconds by anyone (TamingHandFeedCooldown, which does not change with skill), and a frightened creature refuses the food.
+You can hand-feed a creature you are taming: look at it and use a food it eats from your hotbar. Each feeding feeds it and adds 2% of its taming at level 0, up to 25% at level 100 (TamingHandFeedMinPercent and TamingHandFeedMaxPercent). A creature can be hand-fed once every 30 seconds by anyone (TamingHandFeedCooldown, which does not change with skill), and a frightened creature refuses the food.
 
 From level 15 (TamingCalmLevel), a creature being tamed is no longer frightened by you while it has food it eats nearby or is still fed, so you can walk up and hand-feed it. Attacking it, or a projectile landing near it, ends this for 60 seconds (TamingCalmAttackedCooldown). Each player's own level counts, so the creature still reacts to less skilled players around it.
 
@@ -270,7 +274,7 @@ I am also always happy to talk ideas and suggestions in the discord!
 ## Suggested Mods to pair with
 - [Cartography Skill](https://thunderstore.io/c/valheim/p/Advize/CartographySkill/) - A way to increase your exploration radius
 - [Deathlink](https://thunderstore.io/c/valheim/p/MidnightMods/Deathlink/) - Makes item loss, equipment loss and skill loss on death configurable
-- [FortifySkillsRedux](https://thunderstore.io/c/valheim/p/Searica/FortifySkillsRedux/) - Provides a system to prevent skill degredation but still provides risk.
+- [FortifySkillsRedux](https://thunderstore.io/c/valheim/p/Searica/FortifySkillsRedux/) - Provides a system to prevent skill degradation but still provides risk.
 
 <!--
 AI_Assisted_Creation: This assembly was partially or fully created with the assistance of generative AI (Claude Code, using Anthropic's Claude models).

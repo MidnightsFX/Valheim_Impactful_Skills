@@ -2,6 +2,7 @@
 using ImpactfulSkills.common;
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Reflection.Emit;
 using UnityEngine;
 
@@ -12,15 +13,13 @@ namespace ImpactfulSkills.patches
         [HarmonyPatch(typeof(Character))]
         public static class SneakSpeedPatch
         {
-            //[HarmonyEmitIL("./dumps")]
-            //[HarmonyDebug]
             [HarmonyTranspiler]
             [HarmonyPatch("UpdateWalking")]
             // Run before mods that replace the crouch speed field load outright, so that our
             // non-destructive insert happens while the anchor still exists and theirs still finds it.
             [HarmonyPriority(Priority.First)]
             public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) {
-                CodeMatcher codeMatcher = new CodeMatcher(instructions, null);
+                CodeMatcher codeMatcher = new CodeMatcher(instructions);
 
                 // Add our bonus onto the crouch speed rather than replacing the field load, so that
                 // mods which anchor on the same 'ldfld m_crouchSpeed' (SNEAKer, TalentTree's Silent
@@ -31,7 +30,7 @@ namespace ImpactfulSkills.patches
                     codeMatcher.Advance(1)
                     .InsertAndAdvance(
                         new CodeInstruction(OpCodes.Ldarg_0),
-                        Transpilers.EmitDelegate(Sneaking.SneakSpeedPatch.SneakSpeedBonus),
+                        Transpilers.EmitDelegate(SneakSpeedBonus),
                         new CodeInstruction(OpCodes.Add)
                     );
                     return codeMatcher.Instructions();
@@ -50,7 +49,7 @@ namespace ImpactfulSkills.patches
                     codeMatcher.Advance(4)
                     .InsertAndAdvance(
                         new CodeInstruction(OpCodes.Ldarg_0),
-                        Transpilers.EmitDelegate(Sneaking.SneakSpeedPatch.SneakSpeedBonus),
+                        Transpilers.EmitDelegate(SneakSpeedBonus),
                         new CodeInstruction(OpCodes.Add)
                     );
                 }
@@ -60,73 +59,66 @@ namespace ImpactfulSkills.patches
 
             public static float SneakSpeedBonus(Character __instance) {
                 if (!ValConfig.EnableStealth.Value || __instance.IsEncumbered()) { return 0f; }
-                float skillFactor = __instance.GetBonusSkillFactor(Skills.SkillType.Sneak, ValConfig.SneakBonusesPastLevel100);
-                float num = ValConfig.SneakSpeedFactor.Value * (skillFactor * 100f);
-                return num;
+                return ValConfig.SneakSpeedFactor.Value * __instance.GetBonusSkillLevel(Skills.SkillType.Sneak, ValConfig.SneakBonusesPastLevel100);
             }
         }
 
-        public static class SneakingReducedNoisePatch {
-            [HarmonyPatch(typeof(Character), "AddNoise")]
-            public static class AddNoisePatch {
-                public static void Prefix(Character __instance, ref float range) {
-                    if (!ValConfig.EnableStealth.Value || !(Player.m_localPlayer != null) || !(__instance == Player.m_localPlayer)) { return; }
-                    float skillLevel = Player.m_localPlayer.GetSkillLevel(Skills.SkillType.Sneak);
-                    if ((double)skillLevel < (double)ValConfig.SneakNoiseReductionLevel.Value) { return; }
-                    // Stops at silent even past level 100.
-                    float num = Mathf.Max(0f, (float)((100.0 - (double)(ValConfig.SneakNoiseReductionFactor.Value * SkillCaps.BonusLevel(skillLevel, ValConfig.SneakBonusesPastLevel100))) / 100.0)) * range;
-                    range = num;
+        /// <summary>
+        /// Quiets the noise of moving about. Attacking, mining, chopping and building make their noise through the same
+        /// Character.AddNoise, so the calls are changed where the movement makes them rather than in AddNoise.
+        /// </summary>
+        [HarmonyPatch]
+        public static class QuietMovementPatch {
+            static IEnumerable<MethodBase> TargetMethods() {
+                yield return AccessTools.DeclaredMethod(typeof(Character), nameof(Character.UpdateWalking));
+                yield return AccessTools.DeclaredMethod(typeof(Character), nameof(Character.UpdateSwimming));
+                yield return AccessTools.DeclaredMethod(typeof(Character), nameof(Character.ForceJump));
+                yield return AccessTools.DeclaredMethod(typeof(Player), nameof(Player.UpdateDodge));
+            }
+
+            [HarmonyTranspiler]
+            public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) {
+                CodeMatcher codeMatcher = new CodeMatcher(instructions);
+                CodeMatch addNoise = new CodeMatch(i => i.Calls(AccessTools.Method(typeof(Character), nameof(Character.AddNoise))));
+                if (codeMatcher.TryMatchStartForward("Unable to patch Sneak movement noise reduction.", addNoise)) {
+                    codeMatcher.Repeat(matcher => matcher
+                        .InsertAndAdvance(new CodeInstruction(OpCodes.Ldarg_0), Transpilers.EmitDelegate(QuietNoise))
+                        .Advance(1));
                 }
+                return codeMatcher.Instructions();
+            }
+
+            private static float QuietNoise(float range, Character character) {
+                if (!ValConfig.EnableStealth.Value || Player.m_localPlayer == null || character != Player.m_localPlayer) { return range; }
+                float skillLevel = character.GetSkillLevel(Skills.SkillType.Sneak);
+                if (skillLevel < ValConfig.SneakNoiseReductionLevel.Value) { return range; }
+                // Stops at silent even past level 100.
+                return range * Mathf.Max(0f, 1f - ValConfig.SneakNoiseReductionFactor.Value * SkillCaps.BonusLevel(skillLevel, ValConfig.SneakBonusesPastLevel100) / 100f);
             }
         }
 
+        [HarmonyPatch]
         public static class SneakingBackstabBonusDmg {
-            public static float ModifyBackstab(float backstab_base, Attack attack_instance) {
-                if (!ValConfig.EnableSneakBonusDamage.Value || !attack_instance.m_character.IsPlayer() || ValConfig.SneakBackstabBonusLevel.Value > (double)attack_instance.m_character.GetSkillLevel(Skills.SkillType.Sneak)) { return backstab_base; }
-                float skillFactor = attack_instance.m_character.GetBonusSkillFactor(Skills.SkillType.Sneak, ValConfig.SneakBonusesPastLevel100);
-                float num1 = backstab_base * (ValConfig.SneakBackstabBonusFactor.Value * skillFactor);
-                float num2 = backstab_base + num1;
-                Logger.LogDebug(string.Format($"Adding bonus backstab {num1} = total ({num2})"));
-                return num2;
+            static IEnumerable<MethodBase> TargetMethods() {
+                yield return AccessTools.DeclaredMethod(typeof(Attack), nameof(Attack.DoMeleeAttack));
+                yield return AccessTools.DeclaredMethod(typeof(Attack), nameof(Attack.FireProjectileBurst));
             }
 
-            [HarmonyPatch(typeof(Attack))]
-            public static class AddMeleeBonusBackstab {
-                [HarmonyTranspiler]
-                [HarmonyPatch("DoMeleeAttack")]
-                public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) {
-                    CodeMatcher codeMatcher = new CodeMatcher(instructions, null);
-                    if (codeMatcher.TryMatchStartForward("Unable to patch Melee Backstab.",
-                            new CodeMatch(OpCodes.Ldfld, AccessTools.Field(typeof(ItemDrop.ItemData.SharedData), "m_backstabBonus"))
-                        )) {
-                        codeMatcher.Advance(1)
-                        .InsertAndAdvance(
-                            new CodeInstruction(OpCodes.Ldarg_0),
-                            Transpilers.EmitDelegate(Sneaking.SneakingBackstabBonusDmg.ModifyBackstab)
-                        );
-                    }
-                    return codeMatcher.Instructions();
+            [HarmonyTranspiler]
+            public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase original) {
+                CodeMatcher codeMatcher = new CodeMatcher(instructions);
+                if (codeMatcher.TryMatchStartForward($"Unable to patch backstab bonus in {original.Name}.",
+                    new CodeMatch(OpCodes.Ldfld, AccessTools.Field(typeof(ItemDrop.ItemData.SharedData), nameof(ItemDrop.ItemData.SharedData.m_backstabBonus)))
+                )) {
+                    codeMatcher.Advance(1).InsertAndAdvance(new CodeInstruction(OpCodes.Ldarg_0), Transpilers.EmitDelegate(ModifyBackstab));
                 }
+                return codeMatcher.Instructions();
             }
 
-            [HarmonyPatch(typeof(Attack))]
-            public static class AddRangedBonusBackstab
-            {
-                [HarmonyTranspiler]
-                [HarmonyPatch("FireProjectileBurst")]
-                public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) {
-                    CodeMatcher codeMatcher = new CodeMatcher(instructions, null);
-                    if (codeMatcher.TryMatchStartForward("Unable to patch Ranged Backstab.",
-                        new CodeMatch(OpCodes.Ldfld, AccessTools.Field(typeof(ItemDrop.ItemData.SharedData), "m_backstabBonus"))
-                    )) {
-                        codeMatcher.Advance(1)
-                        .InsertAndAdvance(
-                            new CodeInstruction(OpCodes.Ldarg_0),
-                            Transpilers.EmitDelegate(Sneaking.SneakingBackstabBonusDmg.ModifyBackstab)
-                        );
-                    }
-                    return codeMatcher.Instructions();
-                }
+            public static float ModifyBackstab(float backstab, Attack attack) {
+                Humanoid attacker = attack.m_character;
+                if (!ValConfig.BackstabActive || !attacker.IsPlayer() || attacker.GetSkillLevel(Skills.SkillType.Sneak) < ValConfig.SneakBackstabBonusLevel.Value) { return backstab; }
+                return backstab * (1f + ValConfig.SneakBackstabBonusFactor.Value * attacker.GetBonusSkillFactor(Skills.SkillType.Sneak, ValConfig.SneakBonusesPastLevel100));
             }
         }
     }

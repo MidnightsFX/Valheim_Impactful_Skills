@@ -9,7 +9,6 @@ namespace ImpactfulSkills.patches
 {
     public static class Jumping
     {
-        // Patch jump force for increased jump height
         [HarmonyPatch(typeof(Character))]
         public static class JumpForcePatch
         {
@@ -19,7 +18,6 @@ namespace ImpactfulSkills.patches
             {
                 var codeMatcher = new CodeMatcher(instructions);
 
-                // Find where m_jumpForce is loaded and modify it
                 if (codeMatcher.TryMatchStartForward("Unable to patch jump force modification.",
                     new CodeMatch(OpCodes.Ldfld, AccessTools.Field(typeof(Character), nameof(Character.m_jumpForce)))
                 )) {
@@ -35,33 +33,19 @@ namespace ImpactfulSkills.patches
                 if (!ValConfig.EnableJump.Value || Player.m_localPlayer == null || character != Player.m_localPlayer) {
                     return character.m_jumpForce;
                 }
-                float skillFactor = Player.m_localPlayer.GetSkillFactor(Skills.SkillType.Jump);
-                float skillLevel = skillFactor * 100f;
+                if (character.GetSkillLevel(Skills.SkillType.Jump) < ValConfig.JumpHeightRequiredLevel.Value) { return character.m_jumpForce; }
 
-                if (ValConfig.JumpHeightRequiredLevel.Value > skillLevel) {
-                    return character.m_jumpForce;
-                }
-
-                // JumpHeightFactor is a percentage where 100 = original height
-                // 50% = 0.5x height at level 100, 200% = 2x height at level 100
-                float jumpHeightMultiplier = ValConfig.JumpHeightFactor.Value / 100f;
-                // Scale the multiplier based on skill level (0 at level 0, full at level 100)
-                float scaledMultiplier = 1f + ((jumpHeightMultiplier - 1f) * SkillCaps.BonusFactor(skillFactor, ValConfig.JumpBonusesPastLevel100));
-                float modifiedJumpForce = character.m_jumpForce * scaledMultiplier;
-
-                Logger.LogDebug($"Jump force modified: {character.m_jumpForce} -> {modifiedJumpForce} (skill: {skillLevel}, multiplier: {scaledMultiplier})");
-
-                return modifiedJumpForce;
+                // JumpHeightFactor is the percentage of the original force at level 100.
+                float bonus = ValConfig.JumpHeightFactor.Value / 100f - 1f;
+                return character.m_jumpForce * (1f + bonus * character.GetBonusSkillFactor(Skills.SkillType.Jump, ValConfig.JumpBonusesPastLevel100));
             }
         }
 
-        // Patch fall damage reduction in OnLand method
         [HarmonyPatch(typeof(Character))]
         public static class FallDamagePatch
         {
-            internal static float MinFallDamageHeight = 4f;
+            private const float MinFallDamageHeight = 4f;
 
-            //[HarmonyEmitIL("./dumps")]
             [HarmonyTranspiler]
             [HarmonyPatch(nameof(Character.UpdateGroundContact))]
             static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
@@ -83,16 +67,12 @@ namespace ImpactfulSkills.patches
                     );
                 }
 
-                // Independent of the height edit above, so start over rather than continuing from
-                // wherever that one left off.
                 codeMatcher.Start();
                 if (codeMatcher.TryMatchStartForward("Unable to patch Fall damage reduction.",
-                    //new CodeMatch(OpCodes.Ldloc_2),
-                    //new CodeMatch(OpCodes.Ldloca_S),
                     new CodeMatch(OpCodes.Callvirt, AccessTools.Method(typeof(SEMan), nameof(SEMan.ModifyFallDamage)))
                 )) {
                     codeMatcher.Advance(1).InsertAndAdvance(
-                        new CodeInstruction(OpCodes.Ldloc_2), // Load the fall damage to be taken
+                        new CodeInstruction(OpCodes.Ldloc_2),
                         new CodeInstruction(OpCodes.Ldarg_0),
                         Transpilers.EmitDelegate(ModifyFallDamageBySkill),
                         new CodeInstruction(OpCodes.Stloc_2)
@@ -107,39 +87,18 @@ namespace ImpactfulSkills.patches
                     return falldmg;
                 }
 
-                float skillFactor = chara.GetSkillFactor(Skills.SkillType.Jump);
-                float skillLevel = skillFactor * 100f;
+                if (chara.GetSkillLevel(Skills.SkillType.Jump) < ValConfig.FallDamageReductionRequiredLevel.Value) { return falldmg; }
 
-                if (ValConfig.FallDamageReductionRequiredLevel.Value > skillLevel) {
-                    return falldmg;
-                }
-
-                // Calculate fall damage reduction
                 // Stops at 100% even past level 100, so a fall never heals.
-                float damageReductionFactor = 1f - Mathf.Clamp01(ValConfig.FallDamageReductionFactor.Value * SkillCaps.BonusFactor(skillFactor, ValConfig.JumpBonusesPastLevel100));
-                float reducedDamage = falldmg * damageReductionFactor;
-                Logger.LogDebug($"Fall damage reduced: {falldmg} -> {reducedDamage} (reduction: {damageReductionFactor})");
-
-                return reducedDamage;
+                return falldmg * (1f - Mathf.Clamp01(ValConfig.FallDamageReductionFactor.Value * chara.GetBonusSkillFactor(Skills.SkillType.Jump, ValConfig.JumpBonusesPastLevel100)));
             }
 
             private static float ModifyMinFallHeightForDamageBySkill(Character character) {
-                // This character is ALWAYS the player, as the first part of this modified block checks if the character is a player
-                if (ValConfig.EnableJump.Value == false || ValConfig.EnableFallDamageHeightBonus.Value == false) {
+                // Vanilla only gets here for a player.
+                if (!ValConfig.EnableJump.Value || !ValConfig.EnableFallDamageHeightBonus.Value || character.GetSkillLevel(Skills.SkillType.Jump) < ValConfig.FallDamageHeightRequiredLevel.Value) {
                     return MinFallDamageHeight;
                 }
-
-                float skillFactor = Player.m_localPlayer.GetSkillFactor(Skills.SkillType.Jump);
-                float skillLevel = skillFactor * 100f;
-
-                if (ValConfig.FallDamageHeightRequiredLevel.Value > skillLevel) {
-                    return MinFallDamageHeight;
-                }
-
-                // Increase max fall height based on skill
-                float modifiedMaxFallHeight = MinFallDamageHeight + (ValConfig.FallDamageHeightBonus.Value * SkillCaps.BonusFactor(skillFactor, ValConfig.JumpBonusesPastLevel100));
-                //Logger.LogDebug($"Modified jump height that you can fall without recieving damage {modifiedMaxFallHeight}");
-                return modifiedMaxFallHeight;
+                return MinFallDamageHeight + ValConfig.FallDamageHeightBonus.Value * character.GetBonusSkillFactor(Skills.SkillType.Jump, ValConfig.JumpBonusesPastLevel100);
             }
         }
     }

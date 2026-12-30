@@ -1,21 +1,17 @@
 ﻿using HarmonyLib;
-using System.Collections;
-using System.Collections.Generic;
-using System.Reflection.Emit;
-using System.Text;
-using System.Text.RegularExpressions;
-using System.Linq;
-using System;
-using static ItemDrop;
-using UnityEngine;
 using ImpactfulSkills.common;
+using System;
+using System.Collections.Generic;
 using System.Reflection;
+using System.Reflection.Emit;
+using System.Text.RegularExpressions;
+using UnityEngine;
+using static ItemDrop;
 
 namespace ImpactfulSkills.patches
 {
     internal class WeaponSkill
     {
-        // ItemData item, int qualityLevel, bool crafting, float worldLevel, int stackOverride = -1, bool appending = false
         [HarmonyPatch(typeof(ItemDrop.ItemData), nameof(ItemDrop.ItemData.GetTooltip), new Type[] { typeof(ItemData), typeof(int), typeof(bool), typeof(float), typeof(int), typeof(bool) })]
         public static class ItemDisplay
         {
@@ -26,7 +22,7 @@ namespace ImpactfulSkills.patches
 
             public static void Postfix(ItemData item, ref String __result) {
                 // Guard clause due to the postfixed method also having scenarios it can be called without the player defined
-                if (ValConfig.EnableWeaponSkill.Value == false || Player.m_localPlayer == null) { return; }
+                if (!ValConfig.WeaponSkillActive || Player.m_localPlayer == null) { return; }
                 string[] lines = __result.Split('\n');
                 bool changed = false;
                 for (int i = 0; i < lines.Length; i++) {
@@ -52,13 +48,11 @@ namespace ImpactfulSkills.patches
         }
 
         [HarmonyPatch(typeof(ItemDrop.ItemData))]
-        public static class ModifyStaimaDrainBows
+        public static class ModifyStaminaDrainBows
         {
-            //[HarmonyEmitIL("./dumps")]
-            //[HarmonyDebug]
             [HarmonyTranspiler]
             [HarmonyPatch(nameof(ItemDrop.ItemData.GetDrawStaminaDrain))]
-            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions /*, ILGenerator generator*/)
+            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
             {
                 var codeMatcher = new CodeMatcher(instructions);
                 // Vanilla: drain - drain * 0.33 * skillFactor. The 0.33 stays on the stack and is handed to us, so a mod
@@ -82,7 +76,7 @@ namespace ImpactfulSkills.patches
         {
             [HarmonyTranspiler]
             [HarmonyPatch(nameof(Humanoid.BlockAttack))]
-            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions /*, ILGenerator generator*/)
+            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
             {
                 var codeMatcher = new CodeMatcher(instructions);
                 if (codeMatcher.TryMatchStartForward("Unable to patch extra XP for Parry block.",
@@ -98,15 +92,12 @@ namespace ImpactfulSkills.patches
             }
         }
 
-
         [HarmonyPatch(typeof(Attack))]
-        public static class ModifyStaimaDrainWeapons
+        public static class ModifyStaminaDrainWeapons
         {
-            //[HarmonyEmitIL("./dumps")]
-            //[HarmonyDebug]
             [HarmonyTranspiler]
             [HarmonyPatch(nameof(Attack.GetAttackStamina))]
-            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions /*, ILGenerator generator*/)
+            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
             {
                 var codeMatcher = new CodeMatcher(instructions);
                 if (codeMatcher.TryMatchStartForward("Unable to patch stamina cost reduction modification, inherit modifier compatibility.",
@@ -135,11 +126,9 @@ namespace ImpactfulSkills.patches
         /// <summary>
         /// Stands in for vanilla's 0.33 in drain - drain * 0.33 * skillFactor. That constant is the share taken off per
         /// point of skill factor, so what we return is our share divided by the factor vanilla multiplies it by next.
-        /// It used to return 0.33 minus our reduction, which shrank the share as the skill grew, so a higher setting
-        /// made bows drain more than vanilla, and 1 removed the skill's reduction entirely.
         /// </summary>
         private static float ModifyStaminaDrainCostForBow(float reduce_factor, ItemDrop.ItemData item) {
-            if (ValConfig.EnableWeaponSkill.Value != true || Player.m_localPlayer == null) { return reduce_factor; }
+            if (!ValConfig.WeaponSkillActive || Player.m_localPlayer == null) { return reduce_factor; }
             // The same read vanilla makes, so dividing by it exactly cancels vanilla's multiply.
             float skillfactor = Player.m_localPlayer.GetSkillFactor(item.m_shared.m_skillType);
             if (skillfactor <= 0f) { return reduce_factor; }
@@ -160,83 +149,49 @@ namespace ImpactfulSkills.patches
         private static float ModifyWeaponStaminaCostBySkillLevelInheritFactor(float stam_cost, float reduce_factor, float skillfactor) {
             float vanilla_stam_cost = stam_cost - stam_cost * reduce_factor * skillfactor;
             // Note even when disabled the stamina cost will be reduced because this is the vanilla formula
-            if (ValConfig.EnableWeaponSkill.Value != true) {
-                //  Logger.LogDebug($"Weapon stamina reduction o:{stam_cost} r:{stam_cost - vanilla_stam_cost}");
+            if (!ValConfig.WeaponSkillActive) {
                 return vanilla_stam_cost;
             }
 
-            // skillfactor is vanilla's own, which other mods can push past 1, so ours stops at its level 100 value
-            // unless WeaponSkillBonusesPastLevel100 is on (see SkillCaps). Vanilla's formula above keeps the factor it
-            // was given.
             float stam_cost_reduction = stam_cost * ValConfig.WeaponSkillStaminaReduction.Value * SkillCaps.BonusFactor(skillfactor, ValConfig.WeaponSkillBonusesPastLevel100);
             stam_cost_reduction *= (1 + reduce_factor); // Inherit vanilla/other mod reduction factor into the new reduction calculation
-            //Logger.LogDebug($"Weapon stamina reduction o:{stam_cost} - r:{stam_cost_reduction} = {(stam_cost - stam_cost_reduction)} s:{skillfactor}");
             // Never dearer than vanilla, which a low WeaponSkillStaminaReduction or a skill boosted past 100 would
             // otherwise make it. An attack can become free, but never pay stamina back.
             return Mathf.Max(0f, Mathf.Min(vanilla_stam_cost, stam_cost - stam_cost_reduction));
         }
 
-
         private static void ExtraXPForParryBlock() {
-            if (ValConfig.EnableWeaponSkill.Value == true && Player.m_localPlayer != null) {
+            if (ValConfig.WeaponSkillActive && Player.m_localPlayer != null) {
                 Player.m_localPlayer.RaiseSkill(Skills.SkillType.Blocking, ValConfig.WeaponSkillParryBonus.Value);
             }
         }
 
-        static class EquipSpeedHelper
+        [HarmonyPatch]
+        internal static class EquipSpeedHelper
         {
-            public static float Apply(float duration, ItemDrop.ItemData item)
-            {
-                if (Player.m_localPlayer == null) return duration;
-                float skillFactor = Player.m_localPlayer.GetSkillFactor(item.m_shared.m_skillType) * 100f;
-                float speedMultiplier = 1f + (SkillCaps.BonusLevel(skillFactor, ValConfig.WeaponSkillBonusesPastLevel100) / 100 * ValConfig.WeaponSkillEquipSpeedFactor.Value);
-
-                if (skillFactor >= ValConfig.WeaponSkillEquipRequiredLevel.Value)
-                {
-                    return duration / speedMultiplier;
-                }
-                return duration;
+            static IEnumerable<MethodBase> TargetMethods() {
+                yield return AccessTools.DeclaredMethod(typeof(Player), nameof(Player.QueueEquipAction));
+                yield return AccessTools.DeclaredMethod(typeof(Player), nameof(Player.QueueUnequipAction));
             }
-        }
 
-
-        [HarmonyPatch(typeof(Player), nameof(Player.QueueEquipAction))]
-        public static class ModifyEquipSpeed_On
-        {
             [HarmonyTranspiler]
-            static IEnumerable<CodeInstruction> Transpiler(IEnumerable <CodeInstruction> instructions)
+            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase original)
             {
-                FieldInfo equipDurationField = AccessTools.Field(typeof(ItemDrop.ItemData.SharedData), nameof(ItemDrop.ItemData.SharedData.m_equipDuration));
-
                 CodeMatcher codeMatcher = new CodeMatcher(instructions);
-                if (codeMatcher.TryMatchStartForward("Unable to patch equip speed.",
-                    new CodeMatch(OpCodes.Ldfld, equipDurationField))) {
-                    codeMatcher.Advance(1);
-                    codeMatcher.Insert(
-                        new CodeInstruction(OpCodes.Ldarg_1),
-                        new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(EquipSpeedHelper), nameof(EquipSpeedHelper.Apply))));
+                if (codeMatcher.TryMatchStartForward($"Unable to patch equip speed in {original.Name}.",
+                    new CodeMatch(OpCodes.Ldfld, AccessTools.Field(typeof(ItemData.SharedData), nameof(ItemData.SharedData.m_equipDuration)))
+                )) {
+                    codeMatcher.Advance(1).InsertAndAdvance(new CodeInstruction(OpCodes.Ldarg_1), Transpilers.EmitDelegate(Apply));
                 }
-                return codeMatcher.InstructionEnumeration();
+                return codeMatcher.Instructions();
             }
-        }
 
-        [HarmonyPatch(typeof(Player), nameof(Player.QueueUnequipAction))]
-        public static class ModifyEquipSpeed_Off
-        {
-            [HarmonyTranspiler]
-            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+            public static float Apply(float duration, ItemData item)
             {
-                FieldInfo equipDurationField = AccessTools.Field(typeof(ItemDrop.ItemData.SharedData), nameof(ItemDrop.ItemData.SharedData.m_equipDuration));
-
-                CodeMatcher codeMatcher = new CodeMatcher(instructions);
-                if (codeMatcher.TryMatchStartForward("Unable to patch unequip speed.",
-                    new CodeMatch(OpCodes.Ldfld, equipDurationField))) {
-                    codeMatcher.Advance(1);
-                    codeMatcher.Insert(
-                        new CodeInstruction(OpCodes.Ldarg_1),
-                        new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(EquipSpeedHelper), nameof(EquipSpeedHelper.Apply))));
-                }
-                return codeMatcher.InstructionEnumeration();
+                Player player = Player.m_localPlayer;
+                Skills.SkillType skill = item.m_shared.m_skillType;
+                if (!ValConfig.QuickEquipActive || player == null || player.GetSkillLevel(skill) < ValConfig.WeaponSkillEquipRequiredLevel.Value) { return duration; }
+                return duration / (1f + player.GetBonusSkillFactor(skill, ValConfig.WeaponSkillBonusesPastLevel100) * ValConfig.WeaponSkillEquipSpeedFactor.Value);
             }
         }
 
@@ -275,7 +230,7 @@ namespace ImpactfulSkills.patches
 
                 private static void Prefix(Player __instance, out Player.MinorActionData __state) {
                     __state = null;
-                    if (ValConfig.EnableWeaponSkill.Value && (ValConfig.EnableCrossbowReloadPause.Value || ValConfig.EnableMagicReloadPause.Value) && __instance == Player.m_localPlayer) {
+                    if (ValConfig.WeaponSkillActive && (ValConfig.EnableCrossbowReloadPause.Value || ValConfig.EnableMagicReloadPause.Value) && __instance == Player.m_localPlayer) {
                         __state = FindReload(__instance);
                     }
                 }
@@ -366,7 +321,7 @@ namespace ImpactfulSkills.patches
             }
 
             private static float ScaleRangedXPByDistance(float xp, Projectile projectile, Vector3 hitPoint) {
-                if (ValConfig.EnableWeaponSkill.Value == false || !(projectile.m_owner is Player player)) { return xp; }
+                if (!ValConfig.WeaponSkillActive || !(projectile.m_owner is Player player)) { return xp; }
 
                 if (projectile.m_skill == Skills.SkillType.Crossbows && ValConfig.EnableCrossbowDistanceXP.Value) {
                     float distance = Vector3.Distance(player.transform.position, hitPoint);

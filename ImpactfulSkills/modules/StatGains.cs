@@ -72,21 +72,18 @@ namespace ImpactfulSkills.modules
 
         private static readonly BonusSkill[] EitrSkills =
         {
-            new(BonusEitrSkills.BloodMagic, () => Skills.SkillType.BloodMagic, () => ValConfig.EnableBloodMagic.Value),
-            new(BonusEitrSkills.ElementalMagic, () => Skills.SkillType.ElementalMagic, () => ValConfig.EnableElementalMagic.Value),
+            new(BonusEitrSkills.BloodMagic, () => Skills.SkillType.BloodMagic, () => ValConfig.BloodMagicActive),
+            new(BonusEitrSkills.ElementalMagic, () => Skills.SkillType.ElementalMagic, () => ValConfig.ElementalMagicActive),
         };
 
 
         private static float BaseStamina = float.NaN;
-        //private static float BaseEitr = 0f;  // fixed at zero by base game and has no field to check as a result
 
-        
         /// <summary>
         ///     Cache base stamina value the first time a local player is created, just in
         ///     case they ever change it. Not on Player.Awake: that runs inside Instantiate,
         ///     before Game.SpawnPlayer makes the new player the local one.
         /// </summary>
-        /// <param name="__instance"></param>
         [HarmonyPostfix]
         [HarmonyPatch(typeof(Player), nameof(Player.SetLocalPlayer))]
         private static void CacheBaseStats(Player __instance)

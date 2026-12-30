@@ -7,7 +7,6 @@ using System.Globalization;
 using System.Linq;
 using System.Reflection.Emit;
 using UnityEngine;
-using static Player;
 
 namespace ImpactfulSkills.patches
 {
@@ -76,11 +75,6 @@ namespace ImpactfulSkills.patches
             return string.Join(",", DefaultUnallowedPickables);
         }
 
-        private static void PickableLuckLevelsChanged(object s, EventArgs e)
-        {
-            luck_levels = ParseLuckLevels(ValConfig.GatheringLuckLevels.Value);
-        }
-
         // An empty list means no luck drops at all. Invalid entries are skipped on their own rather than throwing the
         // whole list away, since falling back to a default list would hand out drops the config asked not to.
         private static List<float> ParseLuckLevels(string value)
@@ -98,50 +92,18 @@ namespace ImpactfulSkills.patches
             return levels;
         }
 
-        // Each entry is trimmed on its own, so "Wood, Stone" lists Stone too.
-        private static void LoadItemList(string value, HashSet<string> items) {
-            items.Clear();
-            foreach (var item in value.Split(',')) {
-                string entry = item.Trim();
-                if (entry.Length > 0) { items.Add(entry); }
-            }
+        private static void LoadItemLists() {
+            Util.LoadNames(ValConfig.GatheringDisallowedItems.Value, UnallowedPickables);
+            Util.LoadNames(ValConfig.GatheringAllowedItems.Value, AllowedPickables);
             allowedByPrefab.Clear();
-        }
-
-        private static void UnallowedPickablesChanged(object s, EventArgs e) {
-            try {
-                LoadItemList(ValConfig.GatheringDisallowedItems.Value, UnallowedPickables);
-            }
-            catch (Exception ex)
-            {
-                Logger.LogWarning($"Error parsing GatheringDisallowedItems: {ex}");
-            }
-        }
-
-        private static void AllowedPickablesChanged(object s, EventArgs e) {
-            try {
-                LoadItemList(ValConfig.GatheringAllowedItems.Value, AllowedPickables);
-            } catch (Exception ex) {
-                Logger.LogWarning($"Error parsing GatheringAllowedItems: {ex}");
-            }
         }
 
         public static void SetupGatherables() {
             luck_levels = ParseLuckLevels(ValConfig.GatheringLuckLevels.Value);
-            ValConfig.GatheringLuckLevels.SettingChanged += PickableLuckLevelsChanged;
-            try {
-                LoadItemList(ValConfig.GatheringDisallowedItems.Value, UnallowedPickables);
-            } catch (Exception ex) {
-                Logger.LogWarning($"Error parsing GatheringDisallowedItems, defaults will be used.: {ex}");
-                UnallowedPickables.UnionWith(DefaultUnallowedPickables);
-            }
-            ValConfig.GatheringDisallowedItems.SettingChanged += UnallowedPickablesChanged;
-            try {
-                LoadItemList(ValConfig.GatheringAllowedItems.Value, AllowedPickables);
-            } catch (Exception ex) {
-                Logger.LogWarning($"Error parsing GatheringAllowedItems, no extra items will be allowed.: {ex}");
-            }
-            ValConfig.GatheringAllowedItems.SettingChanged += AllowedPickablesChanged;
+            LoadItemLists();
+            ValConfig.GatheringLuckLevels.SettingChanged += (_, _) => luck_levels = ParseLuckLevels(ValConfig.GatheringLuckLevels.Value);
+            ValConfig.GatheringDisallowedItems.SettingChanged += (_, _) => LoadItemLists();
+            ValConfig.GatheringAllowedItems.SettingChanged += (_, _) => LoadItemLists();
         }
 
         // Pickables that train Farming count, the same ones vanilla gives its own bonus yield. Many modded plants, and
@@ -212,7 +174,6 @@ namespace ImpactfulSkills.patches
         [HarmonyPatch(typeof(Pickable))]
         public static class DisableVanillaGatheringLuck
         {
-            //[HarmonyEmitIL("./dumps")]
             [HarmonyTranspiler]
             [HarmonyPatch(nameof(Pickable.Interact))]
             static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions , ILGenerator generator)
@@ -230,8 +191,7 @@ namespace ImpactfulSkills.patches
 
                 // DetermineExtraDrops stands in for vanilla's whole picked/skill/bonus block - the harvest stats, the
                 // bonus text, the effect and the skill XP included - so we branch past all of it and land where vanilla
-                // lands when its own bonus roll fails. That used to be a fixed "59 instructions ahead", which 1.0 turned
-                // into a jump into the middle of the ShowText argument list.
+                // lands when its own bonus roll fails.
                 if (!codeMatcher.TryMatchStartForward("Unable remove vanilla pickable luckydrop.",
                         new CodeMatch(OpCodes.Ldfld, AccessTools.Field(typeof(Pickable), nameof(Pickable.m_maxLevelBonusChance))),
                         new CodeMatch(OpCodes.Mul),
@@ -249,11 +209,11 @@ namespace ImpactfulSkills.patches
                 // that train a skill other than Farming.
                 codeMatcher.Start().Advance(blockStart + 2).CreateLabel(out Label vanillaBlock);
                 codeMatcher.Insert(
-                    new CodeInstruction(OpCodes.Ldarg_0), // Load the instance class
+                    new CodeInstruction(OpCodes.Ldarg_0),
                     Transpilers.EmitDelegate(UseGatheringLuck),
                     new CodeInstruction(OpCodes.Brfalse, vanillaBlock),
-                    new CodeInstruction(OpCodes.Ldarg_0), // Load the instance class
-                    new CodeInstruction(OpCodes.Ldarg_1), // Load the character picking it
+                    new CodeInstruction(OpCodes.Ldarg_0),
+                    new CodeInstruction(OpCodes.Ldarg_1),
                     Transpilers.EmitDelegate(DetermineExtraDrops),
                     new CodeInstruction(OpCodes.Stloc_0),
                     new CodeInstruction(OpCodes.Br, afterVanillaBonus));
@@ -274,43 +234,22 @@ namespace ImpactfulSkills.patches
             {
                 if (Player.m_localPlayer == null || __instance.m_picked == true || __instance.m_itemPrefab == null) { return 0; }
                 if (!IsAllowedPickable(__instance)) {
-                    Logger.LogDebug($"Pickable is not an allowed gathering item.");
+                    Logger.LogDebug("Pickable is not an allowed gathering item.");
                     RecordHarvest(__instance, character, 0);
                     return 0;
                 }
-                // Increase item drops based on luck, and the gathering skill
-                float skill_influence = 0.5f * (Player.m_localPlayer.GetBonusSkillLevel(Skills.SkillType.Farming, ValConfig.FarmingBonusesPastLevel100));
-                float luck_roll = UnityEngine.Random.Range(0f, 50f);
-                float full_roll = luck_roll + skill_influence;
-                int extra_drops = 0;
-                Logger.LogDebug($"Gathering roll: luck: {luck_roll} skill: {skill_influence}");
-                foreach (var level in luck_levels) {
-                    if (full_roll > level) {
-                        extra_drops += 1;
-                    } else { 
-                        break;
-                    }
-                    Logger.LogDebug($"Gathering Luck roll: {full_roll} > {level}");
-                }
-                Logger.LogDebug($"Gathering Luck, drop total: {extra_drops}");
-                //Create the lucky effect to show that the player got extra drops
+                float roll = UnityEngine.Random.Range(0f, 50f) + 0.5f * Player.m_localPlayer.GetBonusSkillLevel(Skills.SkillType.Farming, ValConfig.FarmingBonusesPastLevel100);
+                int extra_drops = luck_levels.TakeWhile(level => roll > level).Count();
+                Logger.LogDebug($"Gathering luck roll {roll}: {extra_drops} extra drops");
                 if (extra_drops > 0) {
-                    Vector3 spawnp = __instance.transform.position + Vector3.up * __instance.m_spawnOffset;
-                    Logger.LogDebug($"Spawning extra drops {extra_drops}");
-                    // Show bonus text amount
-                    DamageText.instance.ShowText(DamageText.TextType.Bonus, __instance.transform.position + Vector3.up * __instance.m_spawnOffset, $"+{extra_drops}", player: true);
-                    __instance.m_bonusEffect.Create(spawnp, Quaternion.identity);
-                    //for (int i = 0; i < extra_drops; i++)
-                    //{
-                    //    __instance.m_bonusEffect.Create(spawnp, Quaternion.identity);
-                    //    UnityEngine.Object.Instantiate(__instance.m_itemPrefab, spawnp, __instance.transform.rotation);
-                    //}
+                    Vector3 spawnPoint = __instance.transform.position + Vector3.up * __instance.m_spawnOffset;
+                    DamageText.instance.ShowText(DamageText.TextType.Bonus, spawnPoint, $"+{extra_drops}", player: true);
+                    __instance.m_bonusEffect.Create(spawnPoint, Quaternion.identity);
                 }
 
                 RecordHarvest(__instance, character, extra_drops);
 
-                // Gain a little XP for the skill
-                Player.m_localPlayer.RaiseSkill(Skills.SkillType.Farming, (1 + extra_drops));
+                Player.m_localPlayer.RaiseSkill(Skills.SkillType.Farming, 1 + extra_drops);
                 return extra_drops;
             }
 
@@ -332,10 +271,9 @@ namespace ImpactfulSkills.patches
         [HarmonyPatch(typeof(Attack))]
         public static class HarvestRangeIncreasesScythe
         {
-            // [HarmonyDebug]
             [HarmonyTranspiler]
             [HarmonyPatch(nameof(Attack.DoMeleeAttack))]
-            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions /*, ILGenerator generator*/)
+            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
             {
                 var codeMatcher = new CodeMatcher(instructions);
                 if (codeMatcher.TryMatchStartForward("Unable to increase vanilla harvest max range.",
@@ -353,37 +291,27 @@ namespace ImpactfulSkills.patches
         public static class GatheringLuckPatch
         {
 
-            private static void Postfix(ref bool __result, Pickable __instance, Humanoid character)
+            private static void Postfix(Pickable __instance, Humanoid character)
             {
-                if (ValConfig.EnableGathering.Value == true && ValConfig.EnableGatheringAOE.Value == true && ValConfig.AOEFeaturesEnabled && Player.m_localPlayer != null && character == Player.m_localPlayer && __instance != null && __instance.m_itemPrefab != null)
-                {
-                    if (!IsAllowedPickable(__instance)){
-                        Logger.LogDebug($"Pickable is not a gathering item.");
-                        return;
-                    }
+                if (!ValConfig.EnableGathering.Value || !ValConfig.EnableGatheringAOE.Value || !ValConfig.AOEFeaturesEnabled) { return; }
+                Player player = Player.m_localPlayer;
+                if (player == null || character != player || __instance == null || __instance.m_itemPrefab == null || !IsAllowedPickable(__instance)) { return; }
+                if (player.GetSkillLevel(Skills.SkillType.Farming) < ValConfig.FarmingRangeRequiredLevel.Value) { return; }
 
-                    float player_skill_factor = Player.m_localPlayer.GetSkillFactor(Skills.SkillType.Farming);
-                    //safety reset
-                    if (enabled_aoe_gathering == false && aoe_gathering_activated_at + ValConfig.PlantingAOEHarvestResetSafety.Value < Time.realtimeSinceStartup) {
-                        enabled_aoe_gathering = true;
-                    }
+                // A sweep that was cut short, by a logout say, never turns this back on.
+                if (!enabled_aoe_gathering && aoe_gathering_activated_at + ValConfig.PlantingAOEHarvestResetSafety.Value >= Time.realtimeSinceStartup) { return; }
 
-                    Logger.LogDebug($"Checking for AOE gathering {(player_skill_factor * 100f) >= ValConfig.FarmingRangeRequiredLevel.Value} && {enabled_aoe_gathering}");
-                    if ((player_skill_factor * 100f) >= ValConfig.FarmingRangeRequiredLevel.Value && enabled_aoe_gathering) {
-                        float pickable_distance = ValConfig.GatheringRangeFactor.Value * SkillCaps.BonusFactor(player_skill_factor, ValConfig.FarmingBonusesPastLevel100);
-                        Collider[] targets = Physics.OverlapSphere(__instance.transform.position, pickable_distance, pickableMask);
-                        List<Pickable> nearby = AllowedPickablesAmong(targets, __instance);
-                        Logger.LogDebug($"AOE Picking {nearby.Count} pickables from {targets.Length} colliders in harvest range {pickable_distance}.");
-                        aoe_gathering_activated_at = Time.realtimeSinceStartup;
-                        enabled_aoe_gathering = false;
-                        if (nearby.Count <= 5) {
-                            foreach (Pickable pickable_item in nearby) { PickNearby(pickable_item); }
-                            enabled_aoe_gathering = true;
-                        } else {
-                            Player.m_localPlayer.StartCoroutine(PickAOE(nearby));
-                        }
-                    }
-
+                float range = ValConfig.GatheringRangeFactor.Value * player.GetBonusSkillFactor(Skills.SkillType.Farming, ValConfig.FarmingBonusesPastLevel100);
+                Collider[] targets = Physics.OverlapSphere(__instance.transform.position, range, pickableMask);
+                List<Pickable> nearby = AllowedPickablesAmong(targets, __instance);
+                Logger.LogDebug($"AOE Picking {nearby.Count} pickables from {targets.Length} colliders in harvest range {range}.");
+                aoe_gathering_activated_at = Time.realtimeSinceStartup;
+                enabled_aoe_gathering = false;
+                if (nearby.Count <= 5) {
+                    foreach (Pickable pickable_item in nearby) { PickNearby(pickable_item); }
+                    enabled_aoe_gathering = true;
+                } else {
+                    player.StartCoroutine(PickAOE(nearby));
                 }
             }
 
@@ -422,19 +350,16 @@ namespace ImpactfulSkills.patches
                     PickNearby(pickable_item);
                 }
                 enabled_aoe_gathering = true;
-                yield break;
             }
         }
 
         // Raises the radius vanilla lerps to at Farming 100, so the bonus scales in with the skill. It is a multiple of the
         // by-hand AOE range so the scythe keeps its lead over picking by hand when that range is changed.
         private static float IncreaseHarvestWeaponRange(float max_harvest_range) {
-            if (ValConfig.EnableGathering.Value == true) {
+            if (ValConfig.EnableGathering.Value) {
                 return ValConfig.GatheringRangeFactor.Value * ValConfig.ScytheHarvestRangeMultiplier.Value + max_harvest_range;
             }
             return max_harvest_range;
         }
-
-
     }
 }

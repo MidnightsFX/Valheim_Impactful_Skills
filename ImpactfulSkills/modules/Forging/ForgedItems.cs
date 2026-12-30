@@ -1,5 +1,6 @@
 using BepInEx.Configuration;
 using HarmonyLib;
+using ImpactfulSkills.common;
 using Jotunn.Managers;
 using System;
 using System.Collections.Generic;
@@ -49,7 +50,6 @@ namespace ImpactfulSkills.patches
             public bool HadLightweight;
             public bool IdolFound;
 
-            // Results
             public bool AwaitingItem = true;
             public ItemDrop.ItemData Produced;
             public bool GainedMasterwork;
@@ -202,7 +202,6 @@ namespace ImpactfulSkills.patches
         /// of an item that does not stack - so every new copy is found by comparing against what the inventory
         /// held beforehand, rather than trusting the return value.
         /// </summary>
-        // string name, int stack, int quality, int variant, long crafterID, string crafterName, Vector2i position, bool cheated, bool pickedUp = false, bool dropIfFullInv = true
         [HarmonyPatch(typeof(Inventory), nameof(Inventory.AddItem), new Type[] { typeof(string), typeof(int), typeof(int), typeof(int), typeof(long), typeof(string), typeof(Vector2i), typeof(bool), typeof(bool), typeof(bool) })]
         private static class ForgedCraftAddItemPatch
         {
@@ -319,7 +318,6 @@ namespace ImpactfulSkills.patches
         /// improved values through the patches above; the movement speed line reads the shared data and does not,
         /// so the reduced penalty is spelled out here.
         /// </summary>
-        // ItemData item, int qualityLevel, bool crafting, float worldLevel, int stackOverride = -1, bool appending = false
         [HarmonyPatch(typeof(ItemDrop.ItemData), nameof(ItemDrop.ItemData.GetTooltip), new Type[] { typeof(ItemDrop.ItemData), typeof(int), typeof(bool), typeof(float), typeof(int), typeof(bool) })]
         private static class ForgedItemTooltipPatch
         {
@@ -393,7 +391,7 @@ namespace ImpactfulSkills.patches
                 KeyboardShortcut hotkey = ValConfig.AOEToggleHotkey.Value;
                 bool lightweightChoice = QualifiesForLightweight(player) && LightweightActive(upgradeItem) == false && hotkey.MainKey != KeyCode.None;
                 if (lightweightChoice) {
-                    if (hotkey.IsDown() && TypingInCraftingWindow() == false) {
+                    if (hotkey.JustPressed() && TypingInCraftingWindow() == false) {
                         LightweightCraftingEnabled = !LightweightCraftingEnabled;
                         player.Message(MessageHud.MessageType.TopLeft, Translate(LightweightCraftingEnabled ? "$forging_lightweight_enabled" : "$forging_lightweight_disabled"));
                     }

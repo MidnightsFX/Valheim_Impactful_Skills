@@ -129,10 +129,9 @@ namespace ImpactfulSkills.patches
         private static void RPC_Roll(long owner, ZDOID creature, string name) {
             if (Enabled == false || Player.m_localPlayer == null) { return; }
 
-            float skill_factor = Player.m_localPlayer.GetSkillFactor(AnimalWhisper.AnimalHandling);
-            if (skill_factor * 100f < ValConfig.AnimalBonusStarRequiredLevel.Value) { return; }
+            if (Player.m_localPlayer.GetSkillLevel(AnimalWhisper.AnimalHandling) < ValConfig.AnimalBonusStarRequiredLevel.Value) { return; }
 
-            float chance = SkillCaps.BonusFactor(skill_factor, ValConfig.AnimalHandlingBonusesPastLevel100) * ValConfig.AnimalBonusStarChance.Value;
+            float chance = Player.m_localPlayer.GetBonusSkillFactor(AnimalWhisper.AnimalHandling, ValConfig.AnimalHandlingBonusesPastLevel100) * ValConfig.AnimalBonusStarChance.Value;
             float roll = UnityEngine.Random.value;
             Logger.LogDebug($"Bonus star roll for {name}: {roll} < {chance}");
             if (roll >= chance) { return; }

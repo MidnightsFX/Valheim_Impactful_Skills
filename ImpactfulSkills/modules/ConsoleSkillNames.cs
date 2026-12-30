@@ -7,16 +7,9 @@ using System.Text;
 namespace ImpactfulSkills.patches
 {
     /// <summary>
-    /// Lets the raiseskill and resetskill console commands reach this mod's skills when their name has a space in it,
-    /// like Animal Handling, or Forging in Russian.
-    ///
-    /// The console splits what is typed on every space and has no quoting, so "raiseskill Animal Handling 50" reaches
-    /// the command as the skill "Animal" with an amount of "Handling". Jotunn matches custom skills by their localized
-    /// name, their raw $skill_ token or their identifier, so it never sees a name it knows. Here an underscore stands in
-    /// for a space, the same convention blaxxun's SkillManager uses for its skills, and case, spaces and underscores are
-    /// all ignored when comparing, so Animal_Handling, AnimalHandling and animal_handling all work. The name can be the
-    /// one in the player's own language, or the one in the skill's token, which works in every language.
-    ///
+    /// Lets raiseskill and resetskill reach this mod's skills when their name has a space in it, like Animal Handling. The
+    /// console splits on spaces and has no quoting, so an underscore stands in for one, the convention of blaxxun's
+    /// SkillManager. Case, spaces and underscores are ignored, and the name can be the localized one or the token's.
     /// SkillsReworked's attribute skill lists accept the same names (compatibility/SkillsReworked.cs).
     /// </summary>
     internal static class ConsoleSkillNames
@@ -93,10 +86,8 @@ namespace ImpactfulSkills.patches
         }
 
         /// <summary>
-        /// Jotunn offers custom skills to tab completion by their localized name, which for a name with a space in it
-        /// completes to a command that cannot run. Offer ours with underscores instead. Done to the options the command
-        /// hands out rather than by wrapping its fetcher, so it does not matter whether this runs before or after Jotunn
-        /// adds its names. The command keeps the list it is given, so after the first call there is nothing left to fix.
+        /// Jotunn offers custom skills to tab completion by their localized name, and one with a space in it cannot run. The
+        /// command keeps the list it hands out, so changing that works whichever of the two runs first.
         /// </summary>
         [HarmonyPatch(typeof(Terminal.ConsoleCommand), nameof(Terminal.ConsoleCommand.GetTabOptions))]
         private static class OfferUnderscoredSkillNames

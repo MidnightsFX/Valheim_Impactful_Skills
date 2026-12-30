@@ -1,4 +1,5 @@
 using HarmonyLib;
+using ImpactfulSkills.common;
 using ImpactfulSkills.modules.Multiplant;
 using TMPro;
 using UnityEngine;
@@ -18,7 +19,7 @@ namespace ImpactfulSkills.patches {
             if (Player.m_localPlayer == null || __instance != Player.m_localPlayer) { return; }
             if (IsUIOpen(__instance)) { return; }
 
-            if (ValConfig.AOEToggleHotkey.Value.IsDown()) {
+            if (ValConfig.AOEToggleHotkey.Value.JustPressed()) {
                 ValConfig.AOEFeaturesEnabled = !ValConfig.AOEFeaturesEnabled;
                 // Mirror into the planting flag so the existing ghost show/hide logic works unchanged.
                 PlantGrid.MultiplantDisabled = !ValConfig.AOEFeaturesEnabled;

@@ -2,7 +2,6 @@
 using ImpactfulSkills.common;
 using System;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Reflection.Emit;
 using UnityEngine;
 
@@ -31,11 +30,7 @@ namespace ImpactfulSkills.patches
         public static class DestructibleIncreaseChopDamage
         {
             private static void Prefix(Destructible __instance, HitData hit) {
-                // Why o why is shrub_2 not a tree?
-                if (ValConfig.EnableWoodcutting.Value == true && __instance.m_destructibleType == DestructibleType.Tree || __instance.m_destructibleType == DestructibleType.Default && __instance.gameObject.name == "shrub_2")
-                {
-                    ModifyChop(hit);
-                }
+                if (IsTree(__instance)) { ModifyChop(hit); }
             }
         }
 
@@ -43,9 +38,7 @@ namespace ImpactfulSkills.patches
         public static class IncreaseDropsFromTree
         {
             private static void Postfix(TreeLog __instance, HitData hitData) {
-                if (ValConfig.EnableWoodcutting.Value == true && hitData != null && Player.m_localPlayer != null && hitData.m_attacker == Player.m_localPlayer.GetZDOID()) {
-                    IncreaseTreeLogDrops(__instance);
-                }
+                IncreaseWoodDrops(__instance.m_dropWhenDestroyed, Util.AboveGround(__instance.transform.position), hitData);
             }
         }
 
@@ -53,30 +46,27 @@ namespace ImpactfulSkills.patches
         public static class IncreaseDropsFromDestructibleTree
         {
             private static void Prefix(Destructible __instance, HitData hit) {
-                // Logger.LogDebug($"{__instance.m_destructibleType} == {DestructibleType.Tree} | {__instance.m_destructibleType == DestructibleType.Tree}");
-                if (ValConfig.EnableWoodcutting.Value == true && __instance.m_destructibleType == DestructibleType.Tree && hit != null && Player.m_localPlayer != null && hit.m_attacker == Player.m_localPlayer.GetZDOID())
-                {
-                    IncreaseDestructibleTreeDrops(__instance);
-                }
+                if (!IsTree(__instance)) { return; }
+                DropOnDestroyed drops = __instance.GetComponent<DropOnDestroyed>();
+                if (drops == null || drops.m_dropWhenDestroyed == null) { return; }
+                IncreaseWoodDrops(drops.m_dropWhenDestroyed, Util.DropPoint(drops), hit);
             }
         }
 
-        // [HarmonyEmitIL("./dumps")]
-        [HarmonyPatch(typeof(TreeBase))]
-        public static class DamageHandler_Apply_Patch
+        [HarmonyPatch(typeof(TreeBase), nameof(TreeBase.RPC_Damage))]
+        public static class IncreaseDropsFromStandingTree
         {
-            // [HarmonyDebug]
+            // Anchored on the roll for the tree's own loot, which only the hit that fells it reaches.
             [HarmonyTranspiler]
-            [HarmonyPatch(nameof(TreeBase.RPC_Damage))]
-            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions /*, ILGenerator generator*/)
+            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
             {
                 var codeMatcher = new CodeMatcher(instructions);
                 if (codeMatcher.TryMatchStartForward("Unable to patch drop increase for trees.",
-                    new CodeMatch(OpCodes.Ldloc_0),
-                    new CodeMatch(OpCodes.Ldc_R4)
+                    new CodeMatch(OpCodes.Callvirt, AccessTools.Method(typeof(DropTable), nameof(DropTable.GetDropList), Type.EmptyTypes))
                 )) {
-                    codeMatcher.Advance(3).InsertAndAdvance(
-                        new CodeInstruction(OpCodes.Ldarg_0), // Load the instance class
+                    codeMatcher.Advance(1).InsertAndAdvance(
+                        new CodeInstruction(OpCodes.Ldarg_0),
+                        new CodeInstruction(OpCodes.Ldarg_2),
                         Transpilers.EmitDelegate(IncreaseTreeDrops)
                     );
                 }
@@ -85,84 +75,40 @@ namespace ImpactfulSkills.patches
             }
         }
 
+        // Wild bushes that the game does not mark as trees.
+        private static readonly HashSet<string> Bushes = new HashSet<string> { "Bush01", "Bush01_heath", "Bush01_deepnorth", "shrub_2", "shrub_2_heath" };
+
+        private static bool IsTree(Destructible destructible) {
+            return destructible.m_destructibleType == DestructibleType.Tree || Bushes.Contains(Utils.GetPrefabName(destructible.gameObject));
+        }
+
         public static void ModifyChop(HitData hit) {
-            if (ValConfig.EnableWoodcutting.Value == true && hit != null && Player.m_localPlayer != null && hit.m_attacker == Player.m_localPlayer.GetZDOID()) {
-                float player_woodcutting_skill_factor = Player.m_localPlayer.GetBonusSkillFactor(Skills.SkillType.WoodCutting, ValConfig.WoodcuttingBonusesPastLevel100);
-                Logger.LogDebug($"Player skillfactor: {player_woodcutting_skill_factor}");
-                float player_chop_bonus = 1 + (ValConfig.WoodCuttingDmgMod.Value * (player_woodcutting_skill_factor * 100f) / 100f);
-                Logger.LogDebug($"Player woodcutting dmg multiplier: {player_chop_bonus}");
-                hit.m_damage.m_chop *= player_chop_bonus;
+            if (ValConfig.EnableWoodcutting.Value && hit != null && Player.m_localPlayer != null && hit.m_attacker == Player.m_localPlayer.GetZDOID()) {
+                hit.m_damage.m_chop *= 1f + ValConfig.WoodCuttingDmgMod.Value * Player.m_localPlayer.GetBonusSkillFactor(Skills.SkillType.WoodCutting, ValConfig.WoodcuttingBonusesPastLevel100);
             }
         }
 
-        public static void IncreaseDestructibleTreeDrops(Destructible dtree)
-        {
-            Vector3 position = dtree.transform.position;
-            DropTable drops = dtree.GetComponent<DropOnDestroyed>()?.m_dropWhenDestroyed;
-            if (drops == null) { return; }
-            IncreaseWoodDrops(drops, position);
+        public static void IncreaseTreeDrops(TreeBase tree, HitData hit) {
+            IncreaseWoodDrops(tree.m_dropWhenDestroyed, Util.AboveGround(tree.transform.position) + Vector3.up * tree.m_spawnYOffset, hit);
         }
 
-        public static void IncreaseTreeLogDrops(TreeLog tree)
+        // Runs on the computer that owns the tree, for whichever player's hit destroyed it.
+        public static void IncreaseWoodDrops(DropTable drops, Vector3 position, HitData hit)
         {
-            Vector3 position = tree.transform.position;
-            DropTable drops = tree.m_dropWhenDestroyed;
-            IncreaseWoodDrops(drops, position);
-        }
+            if (ValConfig.EnableWoodcutting.Value == false || hit == null || !(hit.GetAttacker() is Player player)) { return; }
 
-        public static void IncreaseTreeDrops(TreeBase tree) {
-            if (ValConfig.EnableWoodcutting.Value == false) { return; }
-            Vector3 position = tree.transform.position;
-            DropTable drops = tree.m_dropWhenDestroyed;
-            IncreaseWoodDrops(drops, position);
-        }
-
-        public static void IncreaseWoodDrops(DropTable drops, Vector3 position)
-        {
-            Dictionary<GameObject, int> drops_to_add = new Dictionary<GameObject, int>();
-            foreach (var drop in drops.m_drops) {
-                if (drops_to_add.ContainsKey(drop.m_item)) {
-                    drops_to_add[drop.m_item] += drop.m_stackMin;
-                } else {
-                    drops_to_add.Add(drop.m_item, drop.m_stackMin);
-                }
-            }
-            int drop_amount = 0;
-            float player_woodcutting_skill_factor = Player.m_localPlayer.GetBonusSkillFactor(Skills.SkillType.WoodCutting, ValConfig.WoodcuttingBonusesPastLevel100);
-            
             // (F - 1) so the factor is a true total multiplier: the vanilla drop still spawns, and we add
-            // (F - 1) x base on top, scaled by skill. F = 1 -> no bonus (vanilla), F = 2 -> 2x at level 100.
-            float wood_bonus_factor = (ValConfig.WoodCuttingLootFactor.Value - 1f) * player_woodcutting_skill_factor;
-            float min_drop = drops.m_dropMin * wood_bonus_factor;
-            float max_drop = drops.m_dropMax * wood_bonus_factor;
-            if (max_drop < 1f) {
-                // bonus rounds to nothing
-                return;
-            }
+            // (F - 1) x a normal roll on top, scaled by skill. F = 1 -> no bonus (vanilla), F = 2 -> 2x at level 100.
+            float skillFactor = SkillCaps.BonusFactor(player.GetSyncedSkillFactor(Skills.SkillType.WoodCutting), ValConfig.WoodcuttingBonusesPastLevel100);
+            float bonus = (ValConfig.WoodCuttingLootFactor.Value - 1f) * skillFactor;
+            if (bonus <= 0f) { return; }
 
-            if (min_drop > 0 && max_drop > 0 && min_drop != max_drop) {
-                drop_amount = UnityEngine.Random.Range((int)min_drop, (int)max_drop);
-            } else if (min_drop == max_drop) {
-                drop_amount = (int)Math.Round(min_drop, 0);
-            }
-            Logger.LogDebug($"Tree drop increase min_drop: ({drops.m_dropMin}) {min_drop}, max_drop: ({drops.m_dropMax}) {max_drop} drop amount: {drop_amount}");
-            if (drops_to_add.Count > 0) {
-                foreach (var drop in drops_to_add) {
-                    Quaternion rotation = Quaternion.Euler(0f, UnityEngine.Random.Range(0, 360), 0f);
-                    int max_stack_size = drop.Key.GetComponent<ItemDrop>().m_itemData.m_shared.m_maxStackSize;
-                    if (drop_amount > max_stack_size) {
-                        int stacks = drop_amount / max_stack_size;
-                        for (int i = 0; i < stacks; i++) {
-                            var extra_drop = UnityEngine.Object.Instantiate(drop.Key, position, rotation);
-                            extra_drop.GetComponent<ItemDrop>().m_itemData.m_stack = max_stack_size;
-                            Logger.LogDebug($"Dropping {max_stack_size} of {drop.Key.name} to the world.");
-                        }
-                        drop_amount -= (max_stack_size * stacks);
-                    } else {
-                        var extra_drop = UnityEngine.Object.Instantiate(drop.Key, position, rotation);
-                        extra_drop.GetComponent<ItemDrop>().m_itemData.m_stack = drop_amount;
-                        Logger.LogDebug($"Dropping {drop_amount} of {drop.Key.name} to the world.");
-                    }
+            bool cheated = Util.CheatedTool(player);
+            foreach (KeyValuePair<GameObject, int> drop in Util.RollDrops(drops)) {
+                int amount = Util.RollAmount(drop.Value * bonus);
+                Logger.LogDebug($"Bonus wood drop: {amount} {drop.Key.name} ({drop.Value} rolled x {bonus}).");
+                for (int remaining = amount; remaining > 0;) {
+                    remaining -= Util.SpawnStack(drop.Key, remaining, position, Quaternion.Euler(0f, UnityEngine.Random.Range(0, 360), 0f), cheated, out _);
                 }
             }
         }

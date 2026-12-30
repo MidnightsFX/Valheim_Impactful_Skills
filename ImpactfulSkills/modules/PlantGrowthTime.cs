@@ -6,20 +6,9 @@ using System;
 namespace ImpactfulSkills.patches
 {
     /// <summary>
-    /// Past FarmingGrowthTimeDisplayLevel, a healthy plant's hover text says roughly how long it has left
-    /// before it is fully grown.
-    ///
-    /// The figure is the plant's own: GetGrowTime rolls between m_growTime and m_growTimeMax from the seed
-    /// stored on the plant's ZDO, and the plant time it is measured from lives on the ZDO too, so every
-    /// client reads the same number. A mod that changes grow times by editing the prefab or patching either
-    /// method is reflected here as well.
-    ///
-    /// It is an estimate rather than a countdown because the owner only checks a plant every 10 seconds,
-    /// and not until it has been loaded for 10 seconds, so a plant grows a little after its time is up
-    /// rather than exactly on it. Sleeping also skips the clock ahead.
-    ///
-    /// An unhealthy plant shows nothing. When its time comes it fails to grow, and most crops are destroyed
-    /// outright, so a countdown would promise something that is not going to happen.
+    /// Past FarmingGrowthTimeDisplayLevel, a healthy plant's hover text says roughly how long it has left to grow. The
+    /// owner only checks a plant every 10 seconds, so it grows a little after its time is up. An unhealthy plant shows
+    /// nothing, since it will not grow when its time comes.
     /// </summary>
     public static class PlantGrowthTime
     {
@@ -42,8 +31,7 @@ namespace ImpactfulSkills.patches
         }
 
         /// <summary>
-        /// Whole minutes, rounded up so the last stretch reads as one minute rather than none. Seconds
-        /// would be false precision given the 10 second growth check.
+        /// Whole minutes, rounded up so the last stretch reads as one minute rather than none.
         /// </summary>
         private static string RemainingText(double secondsLeft) {
             if (secondsLeft <= 0) { return LocalizationManager.Instance.TryTranslate("$farming_grows_soon"); }

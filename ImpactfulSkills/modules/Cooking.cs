@@ -8,7 +8,7 @@ using static Player;
 
 namespace ImpactfulSkills.patches
 {
-    public static  class Cooking
+    public static class Cooking
     {
         // Cooking streak state. The two arming patches below mark the moment a food is actually produced, and the
         // Player.RaiseSkill prefix turns the vanilla xp grant for that moment into a streaked one. All of this is
@@ -26,7 +26,7 @@ namespace ImpactfulSkills.patches
         {
             [HarmonyTranspiler]
             [HarmonyPatch(nameof(Player.UpdateFood))]
-            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions /*, ILGenerator generator*/)
+            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
             {
                 var codeMatcher = new CodeMatcher(instructions);
                 if (codeMatcher.TryMatchStartForward("Unable to patch Food degrading improvement.",
@@ -46,7 +46,6 @@ namespace ImpactfulSkills.patches
                     float cooking_bonus = ValConfig.CookingBurnReduction.Value * Player.m_localPlayer.GetBonusSkillFactor(Skills.SkillType.Cooking, ValConfig.CookingBonusesPastLevel100);
                     return Mathf.Clamp01((food_time_remaining / food_burn_time) + cooking_bonus);
                 }
-                // fallback to the default modification for the method
                 return Mathf.Clamp01(food_time_remaining / food_burn_time);
             }
         }

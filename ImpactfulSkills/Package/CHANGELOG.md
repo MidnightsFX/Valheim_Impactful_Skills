@@ -1,3 +1,21 @@
+**0.30.0**
+---
+```
+- Vanilla crafting bonus chance is now used until unlocking the improved variant
+- Planting a grid now respects wards, no-build areas and biome requirements
+- Farmers who can grow plants in any biome can now also plant in the Deep North
+- AoE mining now properly works on veins other players are simulating (uses the correct mining skill)
+- Fixes bonus ore and wood going missing, landing in the wrong place or paying out the wrong amount.
+- Fixes bonus loot, taming rewards and sailing bonuses in multiplayer using the wrong player's skill, or none at all.
+- Fixes the area mining chance and the ore drop chance bonus
+- Fixes blocking always wearing shields down by the same amount.
+- Fixes small ships tipping over with a high sailing bonus.
+- Fixes the AOE toggle key being ignored while another key is held.
+- Fixes parts of the crafting, cooking and voyager skills staying on when the skill is turned off.
+- The Sneaking skill now only quiets your movement, not your attacks or building.
+- Adds a single setting that turns off every combat bonus.
+```
+
 **0.29.0**
 ---
 ```

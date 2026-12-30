@@ -17,8 +17,6 @@ namespace ImpactfulSkills
 {
     internal class ValConfig
     {
-        private const bool UseNumberedSections = false;
-
         public static ConfigFile cfg;
         public static ConfigEntry<bool> EnableDebugMode;
 
@@ -32,6 +30,16 @@ namespace ImpactfulSkills
         // Unlock messages show only while both the server allows them and the player wants them.
         public static ConfigEntry<bool> EnableUnlockMessages;
         public static ConfigEntry<bool> ShowUnlockMessages;
+
+        // Category based global toggles for combat bonuses
+        // consider adding category based toggles for each skill type if they get more bonuses
+        public static ConfigEntry<bool> EnableCombatBonuses;
+        internal static bool WeaponSkillActive => EnableCombatBonuses.Value && EnableWeaponSkill.Value;
+        internal static bool QuickEquipActive => EnableCombatBonuses.Value && WeaponSkillEquipSpeedFactor.Value > 0f;
+        internal static bool BlockingActive => EnableCombatBonuses.Value && EnableBlocking.Value;
+        internal static bool BackstabActive => EnableCombatBonuses.Value && EnableSneakBonusDamage.Value;
+        internal static bool BloodMagicActive => EnableCombatBonuses.Value && EnableBloodMagic.Value;
+        internal static bool ElementalMagicActive => EnableCombatBonuses.Value && EnableElementalMagic.Value;
 
         public static ConfigEntry<bool> EnableWoodcutting;
         public static ConfigEntry<float> WoodCuttingDmgMod;
@@ -58,7 +66,6 @@ namespace ImpactfulSkills
         public static ConfigEntry<float> ChanceForMiningCritHit;
         public static ConfigEntry<float> CriticalHitDmgMult;
         public static ConfigEntry<bool> SkipNonRockDropIncreases;
-        public static ConfigEntry<bool> ReducedChanceDropsForLowAmountDrops;
         public static ConfigEntry<float> DistanceMiningDropMultiplierChecks;
         public static ConfigEntry<float> RockbreakerSafetyResetTimeout;
         public static ConfigEntry<string> SkipNonRockDropPrefabs;
@@ -141,7 +148,6 @@ namespace ImpactfulSkills
         public static ConfigEntry<float> PlantingAOEHarvestResetSafety;
         public static ConfigEntry<bool> PreferOtherPlantGrid;
         public static ConfigEntry<string> FarmingSnapStyle;
-        public static ConfigEntry<bool> FarmingSnapPreferCardinal;
         public static ConfigEntry<bool> EnableSnappingToOtherPlants;
         public static ConfigEntry<float> FarmingMultiPlantDistanceBufferModifier;
         public static ConfigEntry<bool> FarmingMultiPlantPersistOrientation;
@@ -222,7 +228,6 @@ namespace ImpactfulSkills
 
         public static ConfigEntry<bool> EnableBloodMagic;
         public static ConfigEntry<float> BloodMagicXPForShieldDamageRatio;
-        public static ConfigEntry<float> BloodMagicXP;
         public static ConfigEntry<bool> EnableBloodMagicShieldReset;
         public static ConfigEntry<int> BloodMagicShieldResetLevel;
 
@@ -240,7 +245,6 @@ namespace ImpactfulSkills
         public static ConfigEntry<string> AdditionalSkillNames;
 
         public static ConfigEntry<bool> EnableCrafting;
-        public static ConfigEntry<bool> EnableDurabilitySaves;
         public static ConfigEntry<bool> ScaleDurabilitySaveBySkillLevel;
         public static ConfigEntry<bool> EnableDurabilityLossPrevention;
         public static ConfigEntry<int> DurabilitySaveLevel;
@@ -330,7 +334,6 @@ namespace ImpactfulSkills
         public static ConfigEntry<bool> EnableRide;
         public static ConfigEntry<bool> RideBonusesPastLevel100;
 
-
         public static ConfigEntry<bool> EnableExtraStamina;
         public static ConfigEntry<float> ExtraStaminaPerSkill;
         public static ConfigEntry<StatGains.BonusStaminaSkills> EnableExtraStaminaSkills;
@@ -339,39 +342,32 @@ namespace ImpactfulSkills
         public static ConfigEntry<float> ExtraEitrPerSkill;
         public static ConfigEntry<StatGains.BonusEitrSkills> EnableExtraEitrSkills;
 
-        // Custom ZRPCs for network state
         internal static CustomRPC SkillIncreaseXP;
-
 
         public ValConfig(ConfigFile cf)
         {
-            // ensure all the config values are created
             cfg = cf;
             // Each Bind would otherwise rewrite the whole file, so bind everything and write it once.
             BeginBatchBind();
-            CreateConfigValues(cf);
+            CreateConfigValues();
             EndBatchBind(true);
-            Logger.setDebugLogging(EnableDebugMode.Value);
             SetupMainFileWatcher();
 
             SkillIncreaseXP = NetworkManager.Instance.AddRPC("ISKILL_XP_GRANT", OnServerReceiveXPRequest, OnClientReceiveXPGrant);
         }
 
-        private void CreateConfigValues(ConfigFile Config)
+        private void CreateConfigValues()
         {
-            // Debugmode
-            EnableDebugMode = Config.BindConfigInOrder(
-                "Client config", "EnableDebugMode", false, "Enables Debug logging.", synced: false, configAttributes: new ConfigurationManagerAttributes { IsAdvanced = true }, sectionOrder: UseNumberedSections
-            );
-            EnableDebugMode.SettingChanged += Logger.enableDebugLogging;
+            EnableDebugMode = BindClientConfig("Client config", "EnableDebugMode", false, "Enables Debug logging.", advanced: true);
             AOEToggleHotkey = BindClientConfig("Client config", "AOEToggleHotkey",
                 new KeyboardShortcut(UnityEngine.KeyCode.N),
                 "Hotkey to toggle AOE harvesting, AOE mining and AOE planting on/off. In the crafting window it instead toggles whether what you craft is made lightweight, once your forging is high enough.");
             ShowUnlockMessages = BindClientConfig("Client config", "ShowUnlockMessages", true, "Shows a message in the middle of the screen when one of your skill level-ups unlocks one of this mod's features, if the server allows it with EnableUnlockMessages.");
-           
+
             EnableUnlockMessages = BindServerConfig("Notifications", "EnableUnlockMessages", true, "Shows each player a message in the middle of the screen when a skill level-up unlocks one of this mod's features. Turning this off hides them for everyone; each player can also turn them off for themselves with ShowUnlockMessages.");
 
-            // Animal Handling
+            EnableCombatBonuses = BindServerConfig("Combat", "EnableCombatBonuses", true, "One switch for every combat bonus. Turning this off turns off the weapon skill, quick equip, blocking, backstab, blood magic and elemental magic changes, whatever their own settings say, and leaves combat as the game has it. While on, each of them follows its own settings.");
+
             EnableAnimalWhisper = BindServerConfig("AnimalHandling", "EnableAnimalWhisper", true, "Enable animal handling skill changes. While disabled the skill is hidden from the skills panel, and players keep their level for when it is enabled again.");
             AnimalTamingSpeedFactor = BindServerConfig("AnimalHandling", "AnimalTamingSpeedFactor", 6f, "How much your animal handling skill speeds up taming. This is the taming speed at level 100: 1 is vanilla (no bonus), 6 is 6x, so a creature that takes 30 minutes to tame takes 5. In multiplayer the skill of the player closest to the creature counts.", false, 1f, 10f);
             TamedAnimalLootIncreaseFactor = BindServerConfig("AnimalHandling", "TamedAnimalLootIncreaseFactor", 3f, "How much the animal handling skill improves your loot from tamed creatures. This multiplies the loot the creature would actually have dropped, so it includes its star level, the world resource rate and anything other loot mods change. 1 is vanilla (no bonus), 3 is 3x the loot at level 100", false, 1f, 10f);
@@ -380,7 +376,7 @@ namespace ImpactfulSkills
             EnableBeeBonuses = BindServerConfig("AnimalHandling", "EnableBeeBonuses", true, "Enables Animal Handling bonuses related to Bees.");
             BetterBeesLevel = BindServerConfig("AnimalHandling", "BetterBeesLevel", 15, "The level at which Bee productivity traits kick in", false, 0, 100);
             BeeHoneyOutputIncreaseBySkill = BindServerConfig("AnimalHandling", "BeeHoneyOutputIncreaseBySkill", 1f, "At level 100 skill, and 1.0 this results in a 100% increase in honey gathered.");
-            EnableBeeBiomeUnrestricted = BindServerConfig("AnimalHandling", "EnableBeeBiomeUnrestricted", true, "At the specified level, beeshives built by you can produce honey in any biome.");
+            EnableBeeBiomeUnrestricted = BindServerConfig("AnimalHandling", "EnableBeeBiomeUnrestricted", true, "At the specified level, beehives built by you can produce honey in any biome.");
             BeeBiomeUnrestrictedLevel = BindServerConfig("AnimalHandling", "BeeBiomeUnrestrictedLevel", 25, "At this level, if enabled, beehives built by you can produce honey in any biome.", false, 0, 100);
             BeeHarvestXP = BindServerConfig("AnimalHandling", "BeeHarvestXP", 2f, "The amount of xp for Animal handling provided by harvesting a single honey from a beehive", false, 0f, 20f);
             AnimalBreedingXP = BindServerConfig("AnimalHandling", "AnimalBreedingXP", 5f, "AnimalHandling XP granted to each nearby player when a tamed animal becomes pregnant or gives birth.", false, 0f, 50f);
@@ -401,38 +397,30 @@ namespace ImpactfulSkills
             TamingHandFeedXP = BindServerConfig("AnimalHandling", "TamingHandFeedXP", 3f, "The Animal Handling XP gained for each hand feeding.", false, 0f, 50f);
             AnimalHandlingBonusesPastLevel100 = BindServerConfig("AnimalHandling", "AnimalHandlingBonusesPastLevel100", false, PastLevel100Description("Animal Handling"));
 
-
-            // Blocking
             EnableBlocking = BindServerConfig("Blocking", "EnableBlocking", true, "Enable blocking skill changes.");
-            BlockPowerRequiredLevel = BindServerConfig("Blocking", "BlockPowerRequiredLevel", 25, "The level that BlockPowerFactor start being applied based on your skill", true, 0, 100);
-            BlockPowerFactor = BindServerConfig("Blocking", "BlockPowerFactor", .75f, "The factor that blocking power increases after reaching the BlockRequiredLevel. Vanilla is .5f", true, 0.5f, 2f);
-            BlockStaminaGainRequiredLevel = BindServerConfig("Blocking", "BlockStaminaGainRequiredLevel", 40, "The level that BlockStaminaGainFactor starts being applied base on your skill", true, 0, 100);
+            BlockPowerRequiredLevel = BindServerConfig("Blocking", "BlockPowerRequiredLevel", 25, "The level that BlockPowerFactor starts being applied based on your skill", true, 0, 100);
+            BlockPowerFactor = BindServerConfig("Blocking", "BlockPowerFactor", .75f, "The factor that blocking power increases after reaching the BlockPowerRequiredLevel. Vanilla is .5f", true, 0.5f, 2f);
+            BlockStaminaGainRequiredLevel = BindServerConfig("Blocking", "BlockStaminaGainRequiredLevel", 40, "The level that BlockStaminaGainFactor starts being applied based on your skill", true, 0, 100);
             BlockStaminaGainFactor = BindServerConfig("Blocking", "BlockStaminaGainFactor", .5f, "How much of the stamina each block cost is given back, at blocking level 100. This is scaled by your blocking level. 0.5 gives back half of what a block cost at level 100, 2 gives back twice what it cost.", true, .5f, 2f);
             EnableParryStaminaGain = BindServerConfig("Blocking", "EnableParryStaminaGain", false, "Enable stamina gain on parry. Value based off BlockStaminaGainFactor");
             BlockingBonusesPastLevel100 = BindServerConfig("Blocking", "BlockingBonusesPastLevel100", false, PastLevel100Description("Blocking"));
 
-
-            // Blood Magic
             EnableBloodMagic = BindServerConfig("BloodMagic", "EnableBloodMagic", true, "Enable blood magic skill changes.");
             BloodMagicXPForShieldDamageRatio = BindServerConfig("BloodMagic", "BloodMagicXPForShieldDamageRatio", 50f, "How much XP is gained for shield damage. 50 is once every 50 damage.", false, 1f, 200f);
-            BloodMagicXP = BindServerConfig("BloodMagic", "BloodMagicXP", 1f, "How much XP is gained, used by other blood magic skill settings.", false, 0.1f, 10f);
             EnableBloodMagicShieldReset = BindServerConfig("BloodMagic", "EnableBloodMagicShieldReset", true, "Whether applying a new shield to someone who already has a shield will reset the total damage that the shield can absorb. In vanilla, refreshing a shield only extends the duration and does not reset total damage that it can absorb.");
-            BloodMagicShieldResetLevel = BindServerConfig("BloodMagic", "BloodMagicShieldResetLevel", 50, "The minimum blood magic skill level required to be able to reset shield health when reapplying a shield. Has no effect if blood magic skill changes are not enabled or BloodMagicShieldReset is not enabled.", false, 1, 100);
+            BloodMagicShieldResetLevel = BindServerConfig("BloodMagic", "BloodMagicShieldResetLevel", 50, "The minimum blood magic skill level required to be able to reset shield health when reapplying a shield. Has no effect if blood magic skill changes are not enabled or EnableBloodMagicShieldReset is off.", false, 1, 100);
 
-            // Elemental Magic
             EnableElementalMagic = BindServerConfig("ElementalMagic", "EnableElementalMagic", true, "Enable elemental magic skill changes.");
             EnableElementalMagicSpreadReduction = BindServerConfig("ElementalMagic", nameof(EnableElementalMagicSpreadReduction), true, "Enable reducing the spread of projectiles fired from weapons that use the elemental magic skill as your skill level increases.");
             ElementalMagicSpreadReductionLevel = BindServerConfig("ElementalMagic", nameof(ElementalMagicSpreadReductionLevel), 25, "The elemental magic skill level at which projectile spread reduction starts being applied. Below this level elemental magic weapons have their normal spread.", false, 0, 100);
             ElementalMagicProjectileSpreadReduction = BindServerConfig("ElementalMagic", nameof(ElementalMagicProjectileSpreadReduction), 0.5f, "How much the spread of projectiles is reduced based on your elemental magic skill level at level 100. 0.5 will make level 100 elemental magic weapons have 50% less spread. Vanilla is 0.0.", false, 0.0f, 1f);
-            
-            
-            // Cooking
-            EnableCooking = BindServerConfig("Cooking", "EnableCooking", true, "Enable cooking skill changes.");
+
+            EnableCooking = BindServerConfig("Cooking", "EnableCooking", true, "Enable cooking skill changes, bonus food items included.");
             EnableCookingDegradeReduction = BindServerConfig("Cooking", "EnableCookingDegradeReduction", true, "When enabled, cooking contributes to preventing food from degrading over time.");
-            EnableCookingBonusItems = BindServerConfig("Cooking", "EnableCookingBonusItems", true, "Enables or disables getting bonuse food items.");
+            EnableCookingBonusItems = BindServerConfig("Cooking", "EnableCookingBonusItems", true, "Enables or disables getting bonus food items.");
             RequiredLevelForBonusCookingItems = BindServerConfig("Cooking", "RequiredLevelForBonusCookingItems", 10, "Minimum level to start crafting bonus food items.", false, 0, 100);
             ChanceForCookingBonusItems = BindServerConfig("Cooking", "ChanceForCookingBonusItems", 0.4f, "The chance to craft bonus food items at level 100. 0.4 is a 40% chance.", valmax: 1f);
-            CookingBonusItemMaxAmount = BindServerConfig("Cooking", "CookingBonusItemMaxAmount", 3, "The maximum number of cooked items you can recieve as a bonus, each item is an additional chance roll", true, 0, 10);
+            CookingBonusItemMaxAmount = BindServerConfig("Cooking", "CookingBonusItemMaxAmount", 3, "The maximum number of cooked items you can receive as a bonus, each item is an additional chance roll", true, 0, 10);
             CookingBurnReduction = BindServerConfig("Cooking", "CookingBurnReduction", 0.5f, "How much offset is applied to diminishing returns for food, scaled by the players cooking skill. At 1 and cooking 100 food never degrades.", valmin: 0.1f, valmax: 1f);
             EnableCookingStreak = BindServerConfig("Cooking", "EnableCookingStreak", true, "Enables the cooking streak. Cooking several foods in a row grants bonus cooking XP that ramps up with each food cooked. Crafting at the cauldron and taking cooked food off a cooking station or oven both count.");
             CookingStreakBonusPerFood = BindServerConfig("Cooking", "CookingStreakBonusPerFood", 0.1f, "How much bonus cooking XP each consecutive food adds to the next one cooked. 0.1 is 10% more XP per food in the streak.", false, 0f, 1f);
@@ -446,18 +434,15 @@ namespace ImpactfulSkills
             CookingStaminaRegenFactor = BindServerConfig("Cooking", "CookingStaminaRegenFactor", 0.25f, "How much stamina per second the food you have eaten regenerates, as a share of its healing, at cooking level 100. Scales with your cooking level. 0.25 is a quarter, so food that heals 4 health every 10 seconds also regenerates 1 stamina every second.", false, 0f, 2f);
             CookingBonusesPastLevel100 = BindServerConfig("Cooking", "CookingBonusesPastLevel100", false, PastLevel100Description("Cooking"));
 
-
-            // Crafting
-            EnableCrafting = BindServerConfig("Crafting", "EnableCrafting", true, "Enable crafting skill changes.");
-            EnableDurabilityLossPrevention = BindServerConfig("Crafting", "EnableDurabilityLossPrevention", true, "Enables durability reduction prevention that can scale with player skill.");
-            EnableDurabilitySaves = BindServerConfig("Crafting", "EnableDurabilitySaves", true, "Enables reducing how often you use durability for your items.");
-            DurabilitySaveLevel = BindServerConfig("Crafting", "DurabilitySaveLevel", 25, "Level requirement to enable durability saves.", false, 0, 150);
-            ChanceForDurabilityLossPrevention = BindServerConfig("Crafting", "ChanceForDurabilityLossPrevention", 0.25f, "Chance that you will not use durability on use.", valmax: 1f);
-            ScaleDurabilitySaveBySkillLevel = BindServerConfig("Crafting", "ScaleDurabilitySaveBySkillLevel", true, "Reduces MaxChanceForDurabilityPreserveOnUse based on level, at lvl 50 crafting MaxChanceForDurabilityPreserveOnUse is 50% of its value.");
+            EnableCrafting = BindServerConfig("Crafting", "EnableCrafting", true, "Enable crafting skill changes: durability saves, bonus crafts and material returns.");
+            EnableDurabilityLossPrevention = BindServerConfig("Crafting", "EnableDurabilityLossPrevention", true, "Enables a chance to not use up durability when you use an item.");
+            DurabilitySaveLevel = BindServerConfig("Crafting", "DurabilitySaveLevel", 25, "The crafting level needed before using an item can cost no durability.", false, 0, 150);
+            ChanceForDurabilityLossPrevention = BindServerConfig("Crafting", "ChanceForDurabilityLossPrevention", 0.25f, "The chance that using an item costs no durability. 0.25 is a 25% chance.", valmax: 1f);
+            ScaleDurabilitySaveBySkillLevel = BindServerConfig("Crafting", "ScaleDurabilitySaveBySkillLevel", true, "Scales ChanceForDurabilityLossPrevention with your crafting level, so at level 50 the chance is half of its value.");
             EnableBonusItemCrafting = BindServerConfig("Crafting", "EnableBonusItemCrafting", true, "Enables crafting bonus items.");
-            CraftingBonusCraftsLevel = BindServerConfig("Crafting", "CraftingBonusCraftsLevel", 50, "The level at which you can start getting bonus crafts.", false, 0, 100);
+            CraftingBonusCraftsLevel = BindServerConfig("Crafting", "CraftingBonusCraftsLevel", 50, "The level at which you can start getting bonus crafts. Below it the game's own small bonus applies.", false, 0, 100);
             CraftingMaxBonus = BindServerConfig("Crafting", "CraftingMaxBonus", 3, "The maximum number of additional bonus crafts you can get from crafting an item", false, 0, 150);
-            CraftingBonusChance = BindServerConfig("Crafting", "CraftingBonusChance", 0.3f, "The chance to get a bonus craft when crafting an item. 0.5 is a 50% chance to get a bonus craft at level 100. Bonus crafting success can stack up to the CraftingMaxBonus times.", false, 0, 1f);
+            CraftingBonusChance = BindServerConfig("Crafting", "CraftingBonusChance", 0.3f, "The chance to get a bonus craft when crafting an item, rolled for each craft of a multicraft. 0.5 is a 50% chance to get a bonus craft at level 100. Bonus crafting success can stack up to the CraftingMaxBonus times.", false, 0, 1f);
             EnableCraftBonusAsFraction = BindServerConfig("Crafting", "EnableCraftBonusAsFraction", true, "Enable crafting bonus as a fraction of the number crafted (for recipes where the result is more than 1). If disabled, the bonus is always 1 item.");
             CraftBonusFractionOfCraftNumber = BindServerConfig("Crafting", "CraftBonusFractionOfCraftNumber", 0.25f, "If the number of items crafted by the recipe is greater than 1, a percentage of the number crafted is used for the bonus. This determines that percentage. Eg: craft 20 arrows (1 craft) a .25 value would give you 5 arrows for 1 bonus craft.");
             EnableMaterialReturns = BindServerConfig("Crafting", "EnableMaterialReturns", true, "Enable material returns from crafting.");
@@ -469,21 +454,15 @@ namespace ImpactfulSkills
             ScaleCraftedEquipmentQuality = BindServerConfig("Crafting", "ScaleCraftedEquipmentQuality", true, "Recipes that consume an item carrying a quality level and produce equipment now craft that equipment at a higher quality instead of producing more of it. The quality granted is the average quality of the ingredients spent, rounded down, and is still capped by what your crafting station could normally build. The fishing hat made from twelve good fish comes out upgraded, and infusing an Ashlands weapon carries its star level over instead of resetting it to one. Crafting always spends the lowest quality ingredient that covers the recipe, so this never eats your best one when a worse one would do.");
             CraftingBonusesPastLevel100 = BindServerConfig("Crafting", "CraftingBonusesPastLevel100", false, PastLevel100Description("Crafting", "Can make crafting refunds hand back more materials than a craft costs."));
 
-
-            // Dodge
             EnableDodge = BindServerConfig("Dodge", nameof(EnableDodge), true, "Enable dodge skill changes.");
             DodgeBonusesPastLevel100 = BindServerConfig("Dodge", nameof(DodgeBonusesPastLevel100), false, PastLevel100Description("Dodge"));
 
-
-            // Fishing
             EnableQualityIngredientScaling = BindServerConfig("Fishing", "EnableQualityIngredientScaling", true, "Recipes that take a whole fish now produce more when a higher quality fish is used, and always spend the lowest quality fish that can cover the recipe. Vanilla only pays out for fish quality when turning a fish into raw fish, and will otherwise happily consume your best catch for the same result a quality 1 fish gives.");
             QualityIngredientOutputMultiplier = BindServerConfig("Fishing", "QualityIngredientOutputMultiplier", 1f, "How strongly fish quality increases the crafted amount. 1 is one extra result per quality level above 1, so a quality 5 anglerfish makes 5 fish wraps instead of 1. Multiplies the recipes own quality result multiplier, so recipes tuned by other mods keep their own scaling.", false, 0f, 10f);
             RestrictQualityScalingToFish = BindServerConfig("Fishing", "RestrictQualityScalingToFish", true, "Only let fish earn extra output. This gates the bonus amount only - always spending the lowest quality ingredient that covers a recipe, and carrying ingredient quality into crafted equipment (ScaleCraftedEquipmentQuality), apply to everything regardless. Turning this off matters for the Ashlands weapons, which also carry a quality level, and for mods that give quality levels to other materials - in which case those recipes would start producing more as well.");
             ScaleNonStackingCraftOutputs = BindServerConfig("Fishing", "ScaleNonStackingCraftOutputs", true, "Also scale recipes whose result does not stack, such as the fish based mead bases. Vanilla skips its own bonus craft rolls for these. Crafting more than will fit is safe - the craft is refused with an inventory full message rather than losing items.");
             FishingBonusesPastLevel100 = BindServerConfig("Fishing", nameof(FishingBonusesPastLevel100), false, PastLevel100Description("Fishing"));
 
-
-            //  Forging
             EnableForging = BindServerConfig("Forging", "EnableForging", true, "Enables the forging skill. While disabled the skill is hidden from the skills panel, and players keep their level for when it is enabled again.");
             EnableStationBonusTier1 = BindServerConfig("Forging", "EnableStationBonusTier1", true, "Enables the first crafting station level bonus.");
             StationBonusTier1Level = BindServerConfig("Forging", "StationBonusTier1Level", 25, "The forging level at which the first station bonus applies.", false, 0, 100);
@@ -522,18 +501,17 @@ namespace ImpactfulSkills
             ForgingNonMetalXPMultiplier = BindServerConfig("Forging", "ForgingNonMetalXPMultiplier", 0.5f, "Multiplies the forging XP for items made without metal (see ForgingMetalIngredients).", false, 0f, 1f);
             ForgingBonusesPastLevel100 = BindServerConfig("Forging", "ForgingBonusesPastLevel100", false, PastLevel100Description("Forging", "Can keep forging's protection against breaking ahead of the refinement decay for many levels."));
 
-
             // Gathering/Farming
             EnableGathering = BindServerConfig("Farming", "EnableGathering", true, "Enable gathering skill changes.");
             EnableGatheringAOE = BindServerConfig("Farming", "EnableGatheringAOE", true, "Enable AOE gathering skill changes.");
             GatheringRangeFactor = BindServerConfig("Farming", "GatheringRangeFactor", 5f, "AOE gathering range you have at level 100.", false, 3f, 25f);
             ScytheHarvestRangeMultiplier = BindServerConfig("Farming", "ScytheHarvestRangeMultiplier", 3f, "How much farther the scythe reaches than AOE gathering by hand. The scythe's harvest radius at level 100 grows by GatheringRangeFactor times this, scaling up with your skill. 3 gives the scythe 17.5m of reach at level 100 with the default GatheringRangeFactor of 5, against 5m by hand. 0 leaves the scythe at its vanilla reach.", false, 0f, 10f);
             FarmingRangeRequiredLevel = BindServerConfig("Farming", "GatheringRangeRequiredLevel", 25, "The level that AOE gathering requires to activate.", false, 0, 100);
-            GatheringLuckLevels = BindServerConfig("Farming", "GatheringLuckLevels", "50,70,90", "Higher values have a lower chance of dropping. Each comma seperated number entry (0-100) is a chance at an additional drop. Leave empty for no extra drops.");
+            GatheringLuckLevels = BindServerConfig("Farming", "GatheringLuckLevels", "50,70,90", "Higher values have a lower chance of dropping. Each comma separated number entry (0-100) is a chance at an additional drop. Leave empty for no extra drops.");
             GatheringDisallowedItems = BindServerConfig("Farming", "GatheringDisallowedItems", Gathering.GetDefaultUnallowedPickablesString(), "Explicit list of items which can be picked, but do not get a luck roll for multiple loot and will not be auto-picked. Add things to this if they are getting luck rolls and should not be.");
             GatheringAllowedItems = BindServerConfig("Farming", "GatheringAllowedItems", "", "Comma separated list of items which always get a luck roll for multiple loot and can be auto-picked, for modded plants that are not detected on their own. Plants grown from a sapling, wild pickables that drop the same item, and pickables that drop food are detected automatically. GatheringDisallowedItems wins if an item is on both lists.");
             EnableFarmingBiomeUnrestricted = BindServerConfig("Farming", "EnableFarmingBiomeUnrestricted", true, "At the specified level, plants you have tended can grow in any biome.");
-            FarmingBiomeUnrestrictedLevel = BindServerConfig("Farming", "FarmingBiomeUnrestrictedLevel", 50, "At this level, if enabled, plants you have tended ignore the biome they were planted in, along with the heat of the Ashlands and the cold of the Mountains and Deep North. They still need cultivated ground, sunlight and room to grow.", false, 0, 100);
+            FarmingBiomeUnrestrictedLevel = BindServerConfig("Farming", "FarmingBiomeUnrestrictedLevel", 50, "At this level, if enabled, plants you have tended ignore the biome they were planted in, along with the heat of the Ashlands and the cold of the Mountains and Deep North. They still need cultivated ground, sunlight and room to grow, except that in the Deep North the snow has to be cleared instead of the ground being cultivated.", false, 0, 100);
             // Client sided config, so a player who already gets grow times from another mod can turn this off on any server
             EnableFarmingGrowthTimeDisplay = BindClientConfig("Farming", "EnableFarmingGrowthTimeDisplay", true, "Shows roughly how long a healthy plant has left to grow when you look at it, once you reach FarmingGrowthTimeDisplayLevel. Turn this off if another mod already shows grow times.");
             FarmingGrowthTimeDisplayLevel = BindServerConfig("Farming", "FarmingGrowthTimeDisplayLevel", 12, "The Farming level at which plants start showing roughly how long they have left to grow.", false, 0, 100);
@@ -543,35 +521,24 @@ namespace ImpactfulSkills
             FarmingMultiplantCountIncrement = BindServerConfig("Farming", "FarmingMultiplantCountIncrement", 2, "The step size the planting grid grows in as Farming rises. With the default of 2 the grid goes 1 -> 2 -> 4 -> 6 -> 8..., so the count stays even and lays out in tidy rows instead of leaving a ragged one. Set to 1 to grow one plant at a time.", false, 1, 12);
             FarmingMultiplantColumnCount = BindServerConfig("Farming", "FarmingMultiplantColumnCount", 4, "Maximum number of columns in the planting grid. The grid will form the closest square shape possible without exceeding this limit.", true, 1, 12);
             FarmingMultiPlantSnapToExisting = BindServerConfig("Farming", "FarmingMultiPlantSnapToExisting", true, "Automatically align new grid to nearby existing plants");
-            // Client sided config
             FarmingMultiPlantDistanceBufferModifier = BindClientConfig("Farming", "FarmingMultiPlantDistanceBufferModifier", 1.1f, "The increased distance that is applied to all plants requirements to ensure that they do not become unhealthy. A per-plant minimum derived from its grow radius and its collider, as a seedling and once grown, is always enforced on top, so lowering this cannot crowd a crop to death.");
-            // Client sided config
             FarmingMultiPlantBufferSpace = BindClientConfig("Farming", "FarmingMultiPlantBufferSpace", 0.2f, "Additional space for all multiplanted plants to ensure they are healthy. A per-plant minimum is always enforced on top, so some plants (barley, flax, the seed crops, fir and pine) stay further apart than this setting alone would suggest.", true, 0, 5f);
             PlantingCostStaminaReduction = BindServerConfig("Farming", "PlantingCostStaminaReduction", 1f, "At max level, the percentage reduction in stamina cost when planting or cultivating. Applies to every plant in a multiplanted grid as well as single plants. At 1 planting is free at Farming 100 and full price at Farming 0. 0.5 is what the game gives on its own, so that is the floor.", true, 0.5f, 1f);
-            // Client sided config
             PlantingSnapDistance = BindClientConfig("Farming", "PlantingSnapDistance", 1f, "Extra margin (in meters) added beyond the planting grid's own extent when looking for nearby plants to snap to. The base search area already scales with the grid size and the plant's grow radius.", true, 0, 10f);
             PlantingAOEHarvestResetSafety = BindServerConfig("Farming", "PlantingAOEHarvestResetSafety", 10f, "The number of seconds after an AOE harvest that harvesting will be re-enabled, even if it failed to reset.");
-            // Client sided config
             FarmingSnapStyle = BindClientConfig("Farming", "FarmingSnapStyle", "Grid", "'Grid' detects the existing grid pattern and aligns to it; 'Legacy' snaps to the nearest plant position only.", new AcceptableValueList<string>("Grid", "Legacy"), true);
-            FarmingSnapPreferCardinal = BindServerConfig("Farming", "FarmingSnapPreferCardinal", true, "Legacy snap style only: prefer axis-aligned (N/S/E/W) snap candidates over diagonal ones. Grid style is always lattice-aligned and ignores this.", advanced: true);
-            // Client sided config
             EnableSnappingToOtherPlants = BindClientConfig("Farming", "EnableSnappingToOtherPlants", true, "When enabled, allows plant grid snapping to plants which are not the same kind as the currently planting one");
             FarmingMultiPlantPersistOrientation = BindServerConfig("Farming", "FarmingMultiPlantPersistOrientation", true, "After planting, keep the same grid orientation for the next planting instead of resetting to the direction you're facing. Rotate (scroll) to change it.");
-            // Client sided config
             FarmingMultiPlantRandomRotation = BindClientConfig("Farming", "FarmingMultiPlantRandomRotation", true, "Give each multiplanted crop its own random facing, the way vanilla planting does. Disable to have every crop in the grid face the same direction.");
-            // Client sided config
             FarmingMultiPlantCenterRows = BindClientConfig("Farming", "FarmingMultiPlantCenterRows", true, "Center the planting grid on your cursor along the row (forward) axis. Disable to grow the grid forward from your cursor instead.");
-            // Client sided config
             FarmingMultiPlantCenterColumns = BindClientConfig("Farming", "FarmingMultiPlantCenterColumns", true, "Center the planting grid on your cursor along the column (sideways) axis. Disable to grow the grid sideways from your cursor instead.");
             FarmingBonusesPastLevel100 = BindServerConfig("Farming", "FarmingBonusesPastLevel100", false, PastLevel100Description("Farming", "Can make multiplant grids larger than FarmingMultiplantMaxPlantedAtOnce."));
 
-
-            // Hauling
             EnableHauling = BindServerConfig("Hauling", "EnableHauling", true, "Enables the hauling skill. While disabled the skill is hidden from the skills panel, and players keep their level for when it is enabled again.");
             EnableCarryWeightBonus = BindServerConfig("Hauling", "EnableCarryWeightBonus", true, "Enables the carry weight bonus from the hauling skill.");
             HaulingMaxWeightBonus = BindServerConfig("Hauling", "HaulingMaxWeightBonus", 50f, "The maximum carry weight bonus from the hauling skill (the value you get at skill level 100).", false, 0f, 300f);
             EnableHaulingCartMassReduction = BindServerConfig("Hauling", "EnableHaulingCartMassReduction", true, "Enables mass reduction for the cart (this makes the cart easier to move when heavily loaded).");
-            HaulingCartMassReduction = BindServerConfig("Hauling", "HaulingCartMassReduction", 0.8f, "The maximum reduction that a carts weight will recieve based on your hauling skill.", false, 0.01f, 1);
+            HaulingCartMassReduction = BindServerConfig("Hauling", "HaulingCartMassReduction", 0.8f, "The maximum reduction that a carts weight will receive based on your hauling skill.", false, 0.01f, 1);
             HaulingXPRate = BindServerConfig("Hauling", "HaulingXPRate", 0.2f, "The amount of XP that is gained each time with Hauling", false, 0.01f, 10f);
             HaulingXPCheckInterval = BindServerConfig("Hauling", "HaulingXPCheckInterval", 3, "How many seconds between checks for hauling XP while moving goods, both by cart and by carrying them.", false, 1, 60);
             HaulingXPCheckInterval.SettingChanged += HaulingXPTracker.OnIntervalChanged;
@@ -582,76 +549,63 @@ namespace ImpactfulSkills
             HaulingMaxLoadRatio = BindServerConfig("Hauling", "HaulingMaxLoadRatio", 1.5f, "The maximum load ratio that hauling XP will scale with. Being over your carry weight grants bonus XP, this caps how much.", true, 1f, 5f);
             HaulingBonusesPastLevel100 = BindServerConfig("Hauling", "HaulingBonusesPastLevel100", false, PastLevel100Description("Hauling"));
 
-
-            // Jump
             EnableJump = BindServerConfig("Jump", "EnableJump", true, "Enable jump skill changes.");
             JumpHeightFactor = BindServerConfig("Jump", "JumpHeightFactor", 125f, "Percentage of original jump height at skill level 100. 100 = no change, 50 = half height, 200 = double height.", false, 50f, 300f);
             JumpHeightRequiredLevel = BindServerConfig("Jump", "JumpHeightRequiredLevel", 10f, "Minimum jump skill level required to gain jump height bonuses.", false, 0f, 100f);
             EnableFallDamageReduction = BindServerConfig("Jump", "EnableFallDamageReduction", true, "Enable fall damage reduction based on jump skill.");
             FallDamageReductionFactor = BindServerConfig("Jump", "FallDamageReductionFactor", 0.5f, "How much fall damage is reduced at skill level 100. 0.5 means 50% reduction at max level.", false, 0f, 1f);
             FallDamageReductionRequiredLevel = BindServerConfig("Jump", "FallDamageReductionRequiredLevel", 15f, "Minimum jump skill level required to gain fall damage reduction.", false, 0f, 100f);
-            EnableFallDamageHeightBonus = BindServerConfig("Jump", "EnableFallDamageHeightBonus", true, "Enables Jump skill impacting the distance you can fall without recieving any fall damage.");
-            FallDamageHeightRequiredLevel = BindServerConfig("Jump", "FallDamageHeightRequiredLevel", 25f, "The required level to start getting an increase to the height at which you will not recieve any fall damage.", false, 0, 100f);
+            EnableFallDamageHeightBonus = BindServerConfig("Jump", "EnableFallDamageHeightBonus", true, "Enables Jump skill impacting the distance you can fall without receiving any fall damage.");
+            FallDamageHeightRequiredLevel = BindServerConfig("Jump", "FallDamageHeightRequiredLevel", 25f, "The required level to start getting an increase to the height at which you will not receive any fall damage.", false, 0, 100f);
             FallDamageHeightBonus = BindServerConfig("Jump", "FallDamageHeightBonus", 3f, "Bonus to max fall height before taking damage at skill level 100 (meters). Scales with skill level (default is 4, and this is added to that).", false, 0f, 50f);
             JumpBonusesPastLevel100 = BindServerConfig("Jump", "JumpBonusesPastLevel100", false, PastLevel100Description("Jump"));
 
-
-            // Mining
             EnableMining = BindServerConfig("Mining", "EnableMining", true, "Enable mining skill changes.");
             MiningDmgMod = BindServerConfig("Mining", "MiningDmgMod", 1.2f, "How much your skill levels impact mining damage.");
-            EnableMiningCritHit = BindServerConfig("Mining", "EnableMiningCritHit", true, "Enables mining critial hit strikes, must hit the required level for it to be active.");
+            EnableMiningCritHit = BindServerConfig("Mining", "EnableMiningCritHit", true, "Enables mining critical hit strikes, must hit the required level for it to be active.");
             RequiredLevelForMiningCrit = BindServerConfig("Mining", "RequiredLevelForMiningCrit", 25, "Level the player must be for critical mining hits to activate", false, 0, 100);
             ChanceForMiningCritHit = BindServerConfig("Mining", "ChanceForMiningCritHit", 0.1f, "Chance for a critical hit when mining", valmax: 1f);
-            CriticalHitDmgMult = BindServerConfig("Mining", "CriticalHitDmgMult", 3f, "Multipler for damage from a critical hit", valmin: 1f, valmax: 20f);
+            CriticalHitDmgMult = BindServerConfig("Mining", "CriticalHitDmgMult", 3f, "Multiplier for damage from a critical hit", valmin: 1f, valmax: 20f);
             MiningLootFactor = BindServerConfig("Mining", "MiningLootFactor", 2f, "How much the mining skill provides additional loot. 1 is vanilla (no bonus), 2 is 2x the loot at level 100.", false, 1f, 10f);
             EnableMiningAOE = BindServerConfig("Mining", "EnableMiningAOE", true, "Enable AOE mining skill changes.");
             ChanceForAOEOnHit = BindServerConfig("Mining", "ChanceForAOEOnHit", 0.3f, "Once AOE Mining is enabled, this is the chance for it to activate on any hit", valmax: 1f);
             ChanceForAOEOnHitScalesWithSkill = BindServerConfig("Mining", "ChanceForAOEOnHitScalesWithSkill", true, "Increases your chance for an AOE strike based on player skill");
-            MiningAOERange = BindServerConfig("Mining", "MiningAOERange", 2f, "How far away the mining AOE is applied. How far away an AOE hit is applied.", valmin: 0.5f, valmax: 10f);
-            MiningAOELevel = BindServerConfig("Mining", "MiningAOELevel", 50f, "The level that AOE mining requires to activate. What skill level Mining AOE is enabled at.", valmax: 100f);
+            MiningAOERange = BindServerConfig("Mining", "MiningAOERange", 2f, "How far away the mining AOE is applied.", valmin: 0.5f, valmax: 10f);
+            MiningAOELevel = BindServerConfig("Mining", "MiningAOELevel", 50f, "The level that AOE mining requires to activate.", valmax: 100f);
             EnableMiningRockBreaker = BindServerConfig("Mining", "EnableMiningRockBreaker", true, "Enable mining whole veins, by a (small) chance.");
             ProtectLeviathansWhenMined = BindServerConfig("Mining", "ProtectLeviathansWhenMined", true, "Keeps mined Leviathans (and LeviathanLava) from vanishing out from under you. Mining out the last ore node normally deletes the whole creature instantly, dropping you into the ocean or lava; with this enabled it starts its dive and sinks away instead. Rock breaker and AOE mining also stop rolling the dive reaction once per node.");
             RockBreakerMaxChance = BindServerConfig("Mining", "RockBreakerMaxChance", 0.05f, "The maximum chance to break a whole vein. 0.05 is 5% chance to break a whole vein at level 100. This is checked on each hit.", valmax: 1f);
-            RockBreakerRequiredLevel = BindServerConfig("Mining", "RockBreakerRequiredLevel", 75, "The level that vein breaking requires to activate. What skill level whole rocks breaking is enabled at.", false, 0, 100);
+            RockBreakerRequiredLevel = BindServerConfig("Mining", "RockBreakerRequiredLevel", 75, "The level that vein breaking requires to activate.", false, 0, 100);
             RockBreakerDamage = BindServerConfig("Mining", "RockBreakerDamage", 300f, "Veinbreakers damage, small damage numbers will mean triggering this will not destroy a whole vein, but massively weaken it. Large numbers will ensure the whole vein is destroyed.", valmax: 10000f);
             MinehitsPerInterval = BindServerConfig("Mining", "MinehitsPerInterval", 2, "The number of pieces per interval to break when mining large rocks.", true, 1, 100);
-            SkillLevelBonusEnabledForMiningDropChance = BindServerConfig("Mining", "SkillLevelBonusEnabledForMiningDropChance", false, "Pickaxes skill level provides a bonus to drop chance for drops that are not gaurenteed (This can significantly increase muddy scrap-pile drops).");
+            SkillLevelBonusEnabledForMiningDropChance = BindServerConfig("Mining", "SkillLevelBonusEnabledForMiningDropChance", false, "Raises the drop chance of the bonus loot roll with your pickaxes skill, for rocks that do not always drop something, up to twice as likely at level 100. Needs MiningLootFactor above 1. This can significantly increase muddy scrap-pile drops.");
             SkipNonRockDropIncreases = BindServerConfig("Mining", "SkipNonRockDropIncreases", true, "When enabled, only ores/rocks will get the increased drops, this primarily impacts muddy scrap piles in vanilla.");
-            SkipNonRockDropPrefabs = BindServerConfig("Mining", "SkipNonRockDropPrefabs", "LeatherScraps,WitheredBone", "List of prefabs which will not recieve increased mining drops. Should be comma seperated without spaces.");
-            ReducedChanceDropsForLowAmountDrops = BindServerConfig("Mining", "ReducedChanceDropsForLowAmountDrops", false, "When Enabled, drops that have an amount increase below 1 will only have a chance to happen instead of being rounded up to 1, and always happening.");
-            FractionalDropsAsChance = BindServerConfig("Mining", "FractionalDropsAsChance", true, "When enabled, drops that are less than 1 become a chance to drop one. When disabled drops below 1 will never result in drops.");
+            SkipNonRockDropPrefabs = BindServerConfig("Mining", "SkipNonRockDropPrefabs", "LeatherScraps,WitheredBone", "List of prefabs which will not receive increased mining drops. Should be comma separated without spaces.");
+            FractionalDropsAsChance = BindServerConfig("Mining", "FractionalDropsAsChance", true, "When enabled, the part of a bonus that is less than one item becomes a chance at one item. When disabled the bonus is rounded to the nearest whole item, so small drops give nothing at low skill.");
             DistanceMiningDropMultiplierChecks = BindServerConfig("Mining", "DistanceMiningDropMultiplierChecks", 20f, "How far away the loot multiplier will check when rocks are destroyed. Increasing this significantly can cause a performance impact.", true, 10, 100);
-            RockbreakerSafetyResetTimeout = BindServerConfig("Mining", "RockbreakerSafetyResetTimeout", 30f, "How long to wait before re-enabling rock breaker after its last activation.", true, 10f, 120f);
+            RockbreakerSafetyResetTimeout = BindServerConfig("Mining", "RockbreakerSafetyResetTimeout", 30f, "How long, in seconds, a rock breaker or AOE mining sweep that was cut short can keep the next one from starting.", true, 10f, 120f);
             MiningBonusesPastLevel100 = BindServerConfig("Mining", "MiningBonusesPastLevel100", false, PastLevel100Description("Pickaxes"));
 
-
-            // Ride
             EnableRide = BindServerConfig("Ride", nameof(EnableRide), true, "Enable ride skill changes.");
             RideBonusesPastLevel100 = BindServerConfig("Ride", nameof(RideBonusesPastLevel100), false, PastLevel100Description("Ride"));
 
-
-            // Run
             EnableRun = BindServerConfig("Run", "EnableRun", true, "Enable run skill changes.");
-            RunSpeedFactor = BindServerConfig("Run", "RunSpeedFactor", 0.005f, "How much the run speed is increased based on your run level. Amount applied per level, 0.005 will make level 100 run give 50% faster running.", false, 0.001f, 0.06f);
+            RunSpeedFactor = BindServerConfig("Run", "RunSpeedFactor", 0.005f, "How much the run speed is increased based on your run level. Amount applied per level, 0.005 adds 0.5 to the base run speed of 7 at level 100, about 7% faster.", false, 0.001f, 0.06f);
             RunBonusesPastLevel100 = BindServerConfig("Run", "RunBonusesPastLevel100", false, PastLevel100Description("Run"));
 
-
-            // Stealth
             EnableStealth = BindServerConfig("Sneak", "EnableStealth", true, "Enable sneak skill changes.");
             SneakSpeedFactor = BindServerConfig("Sneak", "SneakSpeedFactor", 0.03f, "How much sneak speed is increased based on your sneak level. Amount applied per level, 0.03 will make level 100 sneak give normal walkspeed while sneaking.", false, 0.001f, 0.06f);
-            SneakNoiseReductionLevel = BindServerConfig("Sneak", "SneakNoiseReductionLevel", 50f, "The level at which noise reduction starts being applied based on your skill", false, 0f, 100f);
-            SneakNoiseReductionFactor = BindServerConfig("Sneak", "SneakNoiseReductionFactor", 0.5f, "How much noise is reduced based on your sneak level. Amount applied per level, 0.5 will make level 100 sneak give 50% less noise.", false, 0.1f, 1f);
+            SneakNoiseReductionLevel = BindServerConfig("Sneak", "SneakNoiseReductionLevel", 50f, "The level at which your movement starts making less noise based on your skill", false, 0f, 100f);
+            SneakNoiseReductionFactor = BindServerConfig("Sneak", "SneakNoiseReductionFactor", 0.5f, "How much quieter your movement (walking, running, jumping, dodging and swimming) is based on your sneak level. Amount applied per level, 0.5 will make level 100 sneak give 50% less noise. Attacking, mining, chopping and building stay as loud as ever.", false, 0.1f, 1f);
             EnableSneakBonusDamage = BindServerConfig("Sneak", "EnableSneakBonusDamage", true, "Enable sneak bonus damage changes.");
             SneakBackstabBonusLevel = BindServerConfig("Sneak", "SneakBackstabBonusLevel", 25, "The level at which backstab damage starts being applied based on your skill", false, 0, 100);
             SneakBackstabBonusFactor = BindServerConfig("Sneak", "SneakBackstabBonusFactor", 2f, "How much backstab damage is increased based on your sneak level. 1 is a 100% bonus backstab damage at skill level 100.", valmin: 0.1f, valmax: 10f);
             SneakBonusesPastLevel100 = BindServerConfig("Sneak", "SneakBonusesPastLevel100", false, PastLevel100Description("Sneak"));
 
-
-            // Swimming
             EnableSwimming = BindServerConfig("Swimming", "EnableSwimming", true, "Enable swimming skill changes.");
             EnableSwimStaminaCostReduction = BindServerConfig("Swimming", "EnableSwimStaminaCostReduction", true, "Enables swim stamina cost reduction, at the level specified by SwimStaminaReductionLevel.");
             SwimSpeedRequiredLevel = BindServerConfig("Swimming", "SwimSpeedRequiredLevel", 25, "The level that swimming speed increases start being applied based on your skill", false, 0, 100);
-            SwimmingSpeedFactor = BindServerConfig("Swimming", "SwimmingSpeedFactor", 3.0f, "How much swimming speed is increased based on your swimming level. This is modified by your characters swimming level. At skill level 100 the full value is in effect.", false, 0.1f, 10f);
+            SwimmingSpeedFactor = BindServerConfig("Swimming", "SwimmingSpeedFactor", 3.0f, "How much swim speed is added at swimming level 100, scaling up with your level, on top of a flat 1 for reaching SwimSpeedRequiredLevel. Vanilla swim speed is 2.", false, 0.1f, 10f);
             SwimStaminaReductionLevel = BindServerConfig("Swimming", "SwimStaminaReductionLevel", 50, "The level that swim stamina cost reductions start being applied based on your skill", false, 0, 100);
             SwimStaminaCostReductionFactor = BindServerConfig("Swimming", "SwimStaminaCostReductionFactor", 0.5f, "How much swim stamina cost is reduced based on your swimming level. This is modified by your characters swimming level. At skill level 100 the full value is in effect.", false, 0.1f, 1f);
             EnableSwimEquipment = BindServerConfig("Swimming", "EnableSwimEquipment", true, "Lets you keep weapons, tools, shields and torches in your hands and use them while swimming, once your swimming reaches SwimEquipmentRequiredLevel. Ranged weapons and attacks also need EnableSwimRangedWeapons.");
@@ -660,9 +614,7 @@ namespace ImpactfulSkills
             SwimRangedWeaponsRequiredLevel = BindServerConfig("Swimming", "SwimRangedWeaponsRequiredLevel", 75, "The swimming level at which ranged weapons and ranged attacks can be used while swimming. Needs EnableSwimEquipment, and SwimEquipmentRequiredLevel reached, as well.", false, 0, 100);
             SwimmingBonusesPastLevel100 = BindServerConfig("Swimming", "SwimmingBonusesPastLevel100", false, PastLevel100Description("Swim"));
 
-
-            // Voyager
-            EnableVoyager = BindServerConfig("Voyager", "EnableVoyager", true, "Enable voyager skill changes. While disabled the skill is hidden from the skills panel, and players keep their level for when it is enabled again.");
+            EnableVoyager = BindServerConfig("Voyager", "EnableVoyager", true, "Enable voyager skill changes, boat damage reduction and impact resistance included. While disabled the skill is hidden from the skills panel, and players keep their level for when it is enabled again.");
             VoyagerSkillXPCheckFrequency = BindServerConfig("Voyager", "VoyagerSkillXPCheckFrequency", 5, "How often Voyager skill can be increased while sailing. Rate varies based on your game physics engine speed.", false, 5, 200);
             VoyagerReduceCuttingStart = BindServerConfig("Voyager", "VoyagerReduceCuttingStart", 50f, "The level where your sails start catching wind closer to head-on, and the sailing penalty for other wind angles starts to shrink. Both improve gradually up to level 100.", false, 0f, 100f);
             VoyagerCuttingMinAngle = BindServerConfig("Voyager", "VoyagerCuttingMinAngle", 15f, "How close to head-on (in degrees off the bow) the wind can be while your sails still catch all of it, at level 100 Voyager. Vanilla is about 41. The ship HUD's wind ring shades in the angles you have won back.", false, 0f, 41f);
@@ -670,24 +622,20 @@ namespace ImpactfulSkills
             VoyagerIncreaseExplorationRadius = BindServerConfig("Voyager", "VoyagerIncreaseExplorationRadius", 3f, "How much the exploration radius is increased based on your voyager level. Amount applied per level, 1 will make level 100 voyager give 100% more exploration radius.", false, 0f, 20f);
             VoyagerPaddleSpeedBonus = BindServerConfig("Voyager", "VoyagerPaddleSpeedBonus", 2f, "How much the paddle speed is increased based on your voyager level. 1 is a 100% bonus at level 100", false, 0.01f, 5f);
             VoyagerPaddleSpeedBonusLevel = BindServerConfig("Voyager", "VoyagerPaddleSpeedBonusLevel", 25f, "The level that the player starts to get a bonus to paddle speed.", false, 0f, 100f);
-            EnableFriendsRowSpeedBonus = BindServerConfig("Voyager", "EnableFriendsRowSpeedBonus", true, "Whether or not friends attached to the ship will provide a 'rowing' speed bonus.");
+            EnableFriendsRowSpeedBonus = BindServerConfig("Voyager", "EnableFriendsRowSpeedBonus", true, "Whether or not everyone aboard besides the best sailor adds a 'rowing' speed bonus. The ship itself sails with the best sailor's Voyager level.");
             MaxFriendsRowSpeedBonus = BindServerConfig("Voyager", "MaxFriendsRowSpeedBonus", 0.25f, "The maximum speed bonus percent that each player can contribute. Players contribution is based on their own Voyager skill level.", false, 0, 2f);
             EnableBoatDamageReduction = BindServerConfig("Voyager", "EnableBoatDamageReduction", true, "Enable to reduce damage to your boat as Voyager skill level increases.");
             VoyagerDamageReductionAmount = BindServerConfig("Voyager", "VoyagerDamageReductionAmount", 0.9f, "The maximum percentage of damage reduction, at level 100 skill. Scaled to skill. 1 is 100% damage reduction at player skill level 100.", false, 0, 1f);
-            BoatDamageReductionLevel = BindServerConfig("Voyager", "BoatDamageReductionLevel", 35, "The level at which you start to recieve a damage reduction from damage taken while on the boat");
+            BoatDamageReductionLevel = BindServerConfig("Voyager", "BoatDamageReductionLevel", 35, "The level at which you start to receive a damage reduction from damage taken while on the boat");
             VoyagerImpactResistance = BindServerConfig("Voyager", "VoyagerImpactResistance", true, "Whether or not impact resistance is enabled.");
             VoyagerImpactResistanceLevel = BindServerConfig("Voyager", "VoyagerImpactResistanceLevel", 75, "The level at which impact resistance is enabled. This prevents the ship you are aboard from taking damage when it bumps into something.");
             VoyagerBonusesPastLevel100 = BindServerConfig("Voyager", "VoyagerBonusesPastLevel100", false, PastLevel100Description("Voyager"));
 
-
-            // Woodcutting
             EnableWoodcutting = BindServerConfig("Woodcutting", "EnableWoodcutting", true, "Enable woodcutting skill changes.");
             WoodCuttingDmgMod = BindServerConfig("Woodcutting", "WoodCuttingDmgMod", 1.2f, "How much skill levels impact your chop damage.");
             WoodCuttingLootFactor = BindServerConfig("Woodcutting", "WoodCuttingLootFactor", 3f, "How much the woodcutting skill provides additional loot. 1 is vanilla (no bonus), 2 is 2x the loot at level 100.", false, 1f, 10f);
             WoodcuttingBonusesPastLevel100 = BindServerConfig("Woodcutting", "WoodcuttingBonusesPastLevel100", false, PastLevel100Description("Woodcutting"));
 
-            
-            // Weapon Skills
             EnableWeaponSkill = BindServerConfig("WeaponSkills", "EnableWeaponSkill", true, "Enable weapon skill changes.");
             WeaponSkillStaminaReduction = BindServerConfig("WeaponSkills", "WeaponSkillStaminaReduction", 0.5f, "How much stamina is reduced based on your weapon skill level at level 100. 0.5 will make level 100 weapon skill give 50% less stamina cost.", false, 0f, 1f);
             WeaponSkillParryBonus = BindServerConfig("WeaponSkills", "WeaponSkillParryBonus", 1f, "How much extra XP you get for parrying an attack", false, 0f, 10f);
@@ -708,31 +656,25 @@ namespace ImpactfulSkills
             BowDistanceXPCurve = BindServerConfig("WeaponSkills", "BowDistanceXPCurve", 2f, "How sharply the bow bonus grows between the min and max distance. 1 grows evenly like crossbows, 2 keeps most of the bonus for the longest shots (halfway gives a quarter of it), higher is sharper still.", false, 1f, 5f);
             WeaponSkillBonusesPastLevel100 = BindServerConfig("WeaponSkills", "WeaponSkillBonusesPastLevel100", false, PastLevel100Description("weapon skill"));
 
-            
-            // Knowledge Sharing
-            EnableKnowledgeSharing = BindServerConfig("SkillRates", "EnableKnowledgeSharing", true, "Enable shared knowledge, this allows you to gain faster experiance in low skills if you already have other high skills (eg switching primary weapon skill).");
+            EnableKnowledgeSharing = BindServerConfig("SkillRates", "EnableKnowledgeSharing", true, "Enable shared knowledge, this allows you to gain faster experience in low skills if you already have other high skills (eg switching primary weapon skill).");
             AnimalTamingSkillGainRate = BindServerConfig("SkillRates", "AnimalTamingSkillGainRate", 1f, "How fast the skill is gained.", false, 0f, 50f);
             VoyagerSkillGainRate = BindServerConfig("SkillRates", "VoyagerSkillGainRate", 4f, "How fast the skill is gained.", false, 0f, 50f);
             SharedKnowledgeSkillBonusRate = BindServerConfig("SkillRates", "SharedKnowledgeSkillBonusRate", 1.5f, "How strong at maximum the xp bonus from shared knowledge will be when catching up skills lower than your highest.", false, 0f, 10f);
-            SharedKnowledgeCap = BindServerConfig("SkillRates", "SharedKnowledgeCap", 5f, "The number of levels below your maximum skill that shared knowledge stops providing a bonus at. Eg: max skill 90, at 5 any skills 85+ will not recieve an xp bonus.", true, 0f, 50f);
+            SharedKnowledgeCap = BindServerConfig("SkillRates", "SharedKnowledgeCap", 5f, "The number of levels below your maximum skill that shared knowledge stops providing a bonus at. Eg: max skill 90, at 5 any skills 85+ will not receive an xp bonus.", true, 0f, 50f);
             SharedKnowledgeIgnoreList = BindServerConfig("SkillRates", "SharedKnowledgeIgnoreList", "", "Comma separated list of skills to ignore when calculating shared knowledge. This is useful for skills that have vastly different XP curves or that you simply do not want an accelerated growth rate in. Invalid skill names will be ignored.");
             SharedKnowledgeIgnoreList.SettingChanged += SharedKnowledge.UnallowedSharedXPSkillTypesChanged;
             AdditionalSkillNames = BindServerConfig("SkillRates", "AdditionalSkillNames", "", "Comma separated list of extra skill names to create gain rate entries for. Skills added by other mods are detected automatically, so this is only needed when one is missed. Use the skill name (SkillManager) or the skill identifier (Jotunn) exactly as the other mod defines it. New entries appear after the next game start.");
             AdditionalSkillNames.SettingChanged += SkillRates.AdditionalSkillNamesChanged;
 
-            // Extra Stamina
             EnableExtraStamina = BindServerConfig("Extra Stamina", nameof(EnableExtraStamina), false, "Enable gaining extra base stamina as your non-combat physical skills level up.");
             ExtraStaminaPerSkill = BindServerConfig("Extra Stamina", nameof(ExtraStaminaPerSkill), 10f, "The amount of extra base stamina provided by each skill when it is at level 100, the bonus scales linearly up to level 100.", valmin: 0f, valmax: 100f);
             EnableExtraStaminaSkills = BindServerConfig("Extra Stamina", nameof(EnableExtraStaminaSkills), StatGains.AllStaminaSkills, "Which skills provide extra base stamina as they increase. A skill turned off by its own Enable setting gives none.");
 
-            // Extra Eitr
             EnableExtraEitr = BindServerConfig("Extra Eitr", nameof(EnableExtraEitr), false, "Enable gaining extra base eitr as your magic skills level up.");
             ExtraEitrPerSkill = BindServerConfig("Extra Eitr", nameof(ExtraEitrPerSkill), 40f, "The amount of extra base eitr provided by each skill when it is at level 100, the bonus scales linearly up to level 100.", valmin: 0f, valmax: 100f);
             EnableExtraEitrSkills = BindServerConfig("Extra Eitr", nameof(EnableExtraEitrSkills), StatGains.AllEitrSkills, "Which skills provide extra base eitr as they increase. A skill turned off by its own Enable setting gives none.");
 
-
-            // Mod Compatibility
-            PreferOtherPlantGrid = BindServerConfig("Mod Compatibility", "PreferOtherPlantGrid", true, "When enabled, and an other planting grid mod is enabled (), Impactful skills planting grid will be disabled.");
+            PreferOtherPlantGrid = BindServerConfig("Mod Compatibility", "PreferOtherPlantGrid", true, "When enabled, and another planting grid mod is enabled (PlantEasily, FarmGrid, VentureFarmGrid or MassFarming), this mod's planting grid is disabled.");
         }
 
         /// <summary>
@@ -745,11 +687,9 @@ namespace ImpactfulSkills
         }
 
         internal static void SetupMainFileWatcher() {
-            // Setup a file watcher to detect changes to the config file
             FileSystemWatcher watcher = new FileSystemWatcher();
             watcher.NotifyFilter = NotifyFilters.LastWrite;
             watcher.Path = Path.GetDirectoryName(cfg.ConfigFilePath);
-            // Ignore changes to other files
             watcher.Filter = "MidnightsFX.ImpactfulSkills.cfg";
             watcher.Changed += OnConfigFileChanged;
             watcher.SynchronizingObject = ThreadingHelper.SynchronizingObject;
@@ -775,55 +715,45 @@ namespace ImpactfulSkills
             if (ZNet.instance == null || ZNet.instance.IsServer() == false) {
                 return;
             }
-            // Handle the config file change event
             Logger.LogInfo("Configuration file has been changed, reloading settings.");
             cfg.Reload();
         }
 
-        // handle XP Znet increases even if this is on an integrated server
         internal static void SendXPForSkillInArea(XPIncreaseRequest xp_increase) {
             if (ZNet.instance == null) { return; }
             Logger.LogDebug($"Requesting {xp_increase.Skill} xp increase {xp_increase.Amount}");
-            ZPackage zpack = xp_increase.ToPackage();
-
             if (ZNet.instance.IsServer()) {
-                // Only the server can see where the other players are, so it does the fan out itself.
-                SendXPRequestToInRangePlayers(xp_increase, zpack);
-                // m_peers only holds remote connections, so an integrated hosts own player is never part
-                // of that fan out and has to be granted here.
-                GrantLocalPlayerXP(xp_increase);
+                GrantXPInRange(xp_increase);
             } else {
-                // A client has no view of the other peers, so it asks the server to do the fan out. That
-                // fan out comes back to us as well, which is why we do not also grant locally here.
+                // Only the server knows where everyone is. Its answer reaches this player too.
                 ZNetPeer server_peer = ZNet.instance.GetServerPeer();
                 if (server_peer != null) {
-                    SkillIncreaseXP.SendPackage(server_peer.m_uid, zpack);
+                    SkillIncreaseXP.SendPackage(server_peer.m_uid, xp_increase.ToPackage());
                 }
             }
         }
 
         private static void GrantLocalPlayerXP(XPIncreaseRequest xpdetails) {
-            if (Player.m_localPlayer == null) { return; }
-            if (Vector3.Distance(Player.m_localPlayer.transform.position, xpdetails.Location) <= xpdetails.Range) {
+            if (Player.m_localPlayer != null && Vector3.Distance(Player.m_localPlayer.transform.position, xpdetails.Location) <= xpdetails.Range) {
                 Player.m_localPlayer.RaiseSkill(xpdetails.Skill, xpdetails.Amount);
             }
         }
 
         internal static IEnumerator OnServerReceiveXPRequest(long sender, ZPackage pkg) {
             if (pkg != null) {
-                XPIncreaseRequest xpdetails = XPIncreaseRequest.FromPackage(pkg);
-                // Re-serialize rather than forwarding the received package, so what goes out to the other
-                // players is the servers own clamped copy of the request.
-                SendXPRequestToInRangePlayers(xpdetails, xpdetails.ToPackage());
+                GrantXPInRange(XPIncreaseRequest.FromPackage(pkg));
             }
             yield break;
         }
 
-        private static void SendXPRequestToInRangePlayers(XPIncreaseRequest xpdetails, ZPackage pkg) {
-            List<ZNetPeer> zpeers = Util.ServerGetPeersInArea(xpdetails.Location, xpdetails.Range);
-            foreach (ZNetPeer peer in zpeers) {
+        private static void GrantXPInRange(XPIncreaseRequest xpdetails) {
+            // Written out again rather than passed on, so that the limits FromPackage applied reach the other players.
+            ZPackage pkg = xpdetails.ToPackage();
+            foreach (ZNetPeer peer in Util.ServerGetPeersInArea(xpdetails.Location, xpdetails.Range)) {
                 SkillIncreaseXP.SendPackage(peer.m_uid, pkg);
             }
+            // The peers are only the remote players, and a host is a player too.
+            GrantLocalPlayerXP(xpdetails);
         }
 
         internal static IEnumerator OnClientReceiveXPGrant(long sender, ZPackage pkg) {
@@ -834,230 +764,26 @@ namespace ImpactfulSkills
             yield break;
         }
 
-        /// <summary>
-        /// Helper to bind a local (per-player) keybind config. Unlike BindServerConfig, this is NOT
-        /// admin-only / server-synced, so each player can set their own hotkey while on a server.
-        /// Mirrors the non-synced EnableDebugMode pattern (IsAdminOnly = false).
-        /// </summary>
-        /// <param name="category"></param>
-        /// <param name="key"></param>
-        /// <param name="value"></param>
-        /// <param name="description"></param>
-        /// <param name="advanced"></param>
-        /// <returns></returns>
-        public static ConfigEntry<KeyboardShortcut> BindClientConfig(string category, string key, KeyboardShortcut value, string description, bool advanced = false)
-        {
-            return cfg.BindConfigInOrder(
-                category, key, value, description, synced: false, configAttributes: new ConfigurationManagerAttributes { IsAdvanced = advanced },
-                sectionOrder: UseNumberedSections
-            );
-        }
+        // Each player's own settings. The server settings below are synced to everyone and only admins can change them.
+        public static ConfigEntry<KeyboardShortcut> BindClientConfig(string category, string key, KeyboardShortcut value, string description) => Bind(category, key, value, description, false, null, false);
+        public static ConfigEntry<bool> BindClientConfig(string category, string key, bool value, string description, bool advanced = false) => Bind(category, key, value, description, false, null, advanced);
+        public static ConfigEntry<float> BindClientConfig(string category, string key, float value, string description, bool advanced = false, float valmin = 0, float valmax = 150) =>
+            Bind(category, key, value, description, false, new AcceptableValueRange<float>(valmin, valmax), advanced);
+        public static ConfigEntry<string> BindClientConfig(string category, string key, string value, string description, AcceptableValueList<string> acceptableValues, bool advanced = false) =>
+            Bind(category, key, value, description, false, acceptableValues, advanced);
 
-        /// <summary>
-        ///  Helper to bind configs for bool types
-        /// </summary>
-        /// <param name="config_file"></param>
-        /// <param name="category"></param>
-        /// <param name="key"></param>
-        /// <param name="value"></param>
-        /// <param name="description"></param>
-        /// <param name="acceptableValues"></param>>
-        /// <param name="advanced"></param>
-        /// <returns></returns>
-        public static ConfigEntry<bool> BindClientConfig(string category, string key, bool value, string description, AcceptableValueBase acceptableValues = null, bool advanced = false)
-        {
-            return cfg.BindConfigInOrder(
-                category, key, value, description, synced: false, acceptableValues: acceptableValues,
-                configAttributes: new ConfigurationManagerAttributes { IsAdvanced = advanced },
-                sectionOrder: UseNumberedSections
-            );
-        }
+        public static ConfigEntry<bool> BindServerConfig(string category, string key, bool value, string description, bool advanced = false) => Bind(category, key, value, description, true, null, advanced);
+        public static ConfigEntry<int> BindServerConfig(string category, string key, int value, string description, bool advanced = false, int valmin = 0, int valmax = 150) =>
+            Bind(category, key, value, description, true, new AcceptableValueRange<int>(valmin, valmax), advanced);
+        public static ConfigEntry<float> BindServerConfig(string category, string key, float value, string description, bool advanced = false, float valmin = 0, float valmax = 150) =>
+            Bind(category, key, value, description, true, new AcceptableValueRange<float>(valmin, valmax), advanced);
+        public static ConfigEntry<string> BindServerConfig(string category, string key, string value, string description, AcceptableValueList<string> acceptableValues = null, bool advanced = false) =>
+            Bind(category, key, value, description, true, acceptableValues, advanced);
+        public static ConfigEntry<T> BindServerConfig<T>(string category, string key, T value, string description) where T : Enum => Bind(category, key, value, description, true, null, false);
 
-        /// <summary>
-        /// Helper to bind configs for float types
-        /// </summary>
-        /// <param name="config_file"></param>
-        /// <param name="category"></param>
-        /// <param name="key"></param>
-        /// <param name="value"></param>
-        /// <param name="description"></param>
-        /// <param name="advanced"></param>
-        /// <param name="valmin"></param>
-        /// <param name="valmax"></param>
-        /// <returns></returns>
-        public static ConfigEntry<float> BindClientConfig(string category, string key, float value, string description, bool advanced = false, float valmin = 0, float valmax = 150) {
-            return cfg.BindConfigInOrder(
-                category, key, value, description, synced: false, acceptableValues: new AcceptableValueRange<float>(valmin, valmax),
-                configAttributes: new ConfigurationManagerAttributes { IsAdvanced = advanced },
-                sectionOrder: UseNumberedSections
-            );
-        }
-
-        /// <summary>
-        /// Helper to bind configs for strings
-        /// </summary>
-        /// <param name="config_file"></param>
-        /// <param name="category"></param>
-        /// <param name="key"></param>
-        /// <param name="value"></param>
-        /// <param name="description"></param>
-        /// <param name="advanced"></param>
-        /// <returns></returns>
-        public static ConfigEntry<string> BindClientConfig(string category, string key, string value, string description, AcceptableValueList<string> acceptableValues = null, bool advanced = false) {
-            return cfg.BindConfigInOrder(
-                category, key, value, description, synced: false, acceptableValues: acceptableValues,
-                configAttributes: new ConfigurationManagerAttributes { IsAdvanced = advanced },
-                sectionOrder: UseNumberedSections
-            );
-        }
-
-        /// <summary>
-        /// Helper to bind configs that should not be synced for all types of Enum
-        /// </summary>
-        /// <param name="config_file"></param>
-        /// <param name="category"></param>
-        /// <param name="key"></param>
-        /// <param name="value"></param>
-        /// <param name="description"></param>
-        /// <param name="acceptableValues"></param>
-        /// <param name="advanced"></param>
-        /// <returns></returns>
-        public static ConfigEntry<T> BindClientConfig<T>(
-            string category, string key, T value, string description, 
-            AcceptableValueBase acceptableValues = null, bool advanced = false
-        ) where T: Enum
-        {
-            return cfg.BindConfigInOrder(
-                category, key, value, description, synced: false, acceptableValues: acceptableValues,
-                configAttributes: new ConfigurationManagerAttributes { IsAdvanced = advanced },
-                sectionOrder: UseNumberedSections
-            );
-        }
-
-        /// <summary>
-        /// Helper to bind configs for float types
-        /// </summary>
-        /// <param name="config_file"></param>
-        /// <param name="category"></param>
-        /// <param name="key"></param>
-        /// <param name="value"></param>
-        /// <param name="description"></param>
-        /// <param name="advanced"></param>
-        /// <param name="valmin"></param>
-        /// <param name="valmax"></param>
-        /// <returns></returns>
-        public static ConfigEntry<float[]> BindServerConfig(string category, string key, float[] value, string description, bool advanced = false, float valmin = 0, float valmax = 150)
-        {
-            return cfg.BindConfigInOrder(
-                category, key, value, description, synced: true, acceptableValues: new AcceptableValueRange<float>(valmin, valmax),
-                configAttributes: new ConfigurationManagerAttributes {IsAdvanced = advanced },
-                sectionOrder: UseNumberedSections
-            );
-        }
-
-
-        /// <summary>
-        /// Helper to bind configs that should be synced for all other types
-        /// </summary>
-        /// <param name="config_file"></param>
-        /// <param name="category"></param>
-        /// <param name="key"></param>
-        /// <param name="value"></param>
-        /// <param name="description"></param>
-        /// <param name="acceptableValues"></param>
-        /// <param name="advanced"></param>
-        /// <returns></returns>
-        public static ConfigEntry<T> BindServerConfig<T>(
-            string category, string key, T value, string description, 
-            AcceptableValueBase acceptableValues = null, bool advanced = false
-        ) where T: Enum
-        {
-            return cfg.BindConfigInOrder(
-                category, key, value, description, synced: true, acceptableValues: acceptableValues,
-                configAttributes: new ConfigurationManagerAttributes { IsAdvanced = advanced },
-                sectionOrder: UseNumberedSections
-            );
-        }
-
-
-        /// <summary>
-        ///  Helper to bind configs for bool types
-        /// </summary>
-        /// <param name="config_file"></param>
-        /// <param name="category"></param>
-        /// <param name="key"></param>
-        /// <param name="value"></param>
-        /// <param name="description"></param>
-        /// <param name="acceptableValues"></param>>
-        /// <param name="advanced"></param>
-        /// <returns></returns>
-        public static ConfigEntry<bool> BindServerConfig(string category, string key, bool value, string description, AcceptableValueBase acceptableValues = null, bool advanced = false)
-        {
-            return cfg.BindConfigInOrder(category, key, value, description, synced: true,
-                acceptableValues: acceptableValues, configAttributes:new ConfigurationManagerAttributes { IsAdvanced = advanced },
-                sectionOrder: UseNumberedSections
-            );
-        }
-
-        /// <summary>
-        /// Helper to bind configs for int types
-        /// </summary>
-        /// <param name="config_file"></param>
-        /// <param name="category"></param>
-        /// <param name="key"></param>
-        /// <param name="value"></param>
-        /// <param name="description"></param>
-        /// <param name="advanced"></param>
-        /// <param name="valmin"></param>
-        /// <param name="valmax"></param>
-        /// <returns></returns>
-        public static ConfigEntry<int> BindServerConfig(string category, string key, int value, string description, bool advanced = false, int valmin = 0, int valmax = 150)
-        {
-            return cfg.BindConfigInOrder(
-                category, key, value, description, synced: true, acceptableValues: new AcceptableValueRange<int>(valmin, valmax), 
-                configAttributes: new ConfigurationManagerAttributes { IsAdvanced = advanced },
-                sectionOrder: UseNumberedSections
-            );
-        }
-
-        /// <summary>
-        /// Helper to bind configs for float types
-        /// </summary>
-        /// <param name="config_file"></param>
-        /// <param name="category"></param>
-        /// <param name="key"></param>
-        /// <param name="value"></param>
-        /// <param name="description"></param>
-        /// <param name="advanced"></param>
-        /// <param name="valmin"></param>
-        /// <param name="valmax"></param>
-        /// <returns></returns>
-        public static ConfigEntry<float> BindServerConfig(string category, string key, float value, string description, bool advanced = false, float valmin = 0, float valmax = 150)
-        {
-            return cfg.BindConfigInOrder(
-                category, key, value, description, synced: true, acceptableValues: new AcceptableValueRange<float>(valmin, valmax),
-                configAttributes: new ConfigurationManagerAttributes { IsAdvanced = advanced },
-                sectionOrder: UseNumberedSections
-            );
-        }
-
-        /// <summary>
-        /// Helper to bind configs for strings
-        /// </summary>
-        /// <param name="config_file"></param>
-        /// <param name="category"></param>
-        /// <param name="key"></param>
-        /// <param name="value"></param>
-        /// <param name="description"></param>
-        /// <param name="advanced"></param>
-        /// <returns></returns>
-        public static ConfigEntry<string> BindServerConfig(string category, string key, string value, string description, AcceptableValueList<string> acceptableValues = null, bool advanced = false)
-        {
-            return cfg.BindConfigInOrder(
-                category, key, value, description, synced: true, acceptableValues: acceptableValues,
-                configAttributes: new ConfigurationManagerAttributes { IsAdvanced = advanced },
-                sectionOrder: UseNumberedSections
-            );
+        private static ConfigEntry<T> Bind<T>(string category, string key, T value, string description, bool synced, AcceptableValueBase acceptableValues, bool advanced) {
+            return cfg.BindConfigInOrder(category, key, value, description, synced: synced, acceptableValues: acceptableValues,
+                configAttributes: new ConfigurationManagerAttributes { IsAdvanced = advanced }, sectionOrder: false);
         }
     }
 }

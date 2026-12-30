@@ -1,6 +1,7 @@
 ﻿using BepInEx;
 using BepInEx.Logging;
 using HarmonyLib;
+using ImpactfulSkills.common;
 using ImpactfulSkills.compatibility;
 using ImpactfulSkills.modules;
 using ImpactfulSkills.patches;
@@ -32,11 +33,9 @@ namespace ImpactfulSkills
     {
         public const string PluginGUID = "MidnightsFX.ImpactfulSkills";
         public const string PluginName = "ImpactfulSkills";
-        public const string PluginVersion = "0.29.0";
+        public const string PluginVersion = "0.30.0";
 
         public ValConfig cfg;
-        // Use this class to add your own localization to the game
-        // https://valheim-modding.github.io/Jotunn/tutorials/localization.html
         // Set in Awake, not here: a static initialiser can run before BepInEx has registered this plugin, and Jotunn
         // then attributes the whole mod - its RPC names included - to Jotunn itself for the rest of the session.
         public static CustomLocalization Localization;
@@ -63,6 +62,7 @@ namespace ImpactfulSkills
             // Skills added by other mods can only be found once every plugin has registered its own, which is one
             // frame from here since BepInEx runs all of the plugin Awakes in a single pass.
             StartCoroutine(SkillRates.DiscoverModdedSkillsDeferred());
+            InvokeRepeating(nameof(PublishSkills), 1f, 1f);
 
             Modcheck.CheckModCompat();
 
@@ -70,5 +70,7 @@ namespace ImpactfulSkills
             Harmony harmony = new(PluginGUID);
             harmony.PatchAll(assembly);
         }
+
+        private void PublishSkills() => SyncedSkills.Publish();
     }
 }

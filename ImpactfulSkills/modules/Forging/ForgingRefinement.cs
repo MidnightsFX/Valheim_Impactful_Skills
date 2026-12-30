@@ -24,14 +24,11 @@ namespace ImpactfulSkills.patches
     /// Those values are read off the idol prefab's shared data, which every copy of that idol shares, so they
     /// are swapped in for the one DoCrafting call and put back in a finalizer.
     ///
-    /// Reforged Potential makes its own roll against its own config and never reads the idol's odds, so it is
-    /// handed forging's odds as well (see compatibility.ReforgedPotential).
+    /// Reforged Potential makes its own roll against its own config, so it is handed forging's odds as well (see
+    /// compatibility.ReforgedPotential).
     ///
-    /// Past RefineDecayStartLevel every level makes a refinement harder (DecayFactor). Without it a skilled smith
-    /// refines on a walk that only drifts upwards - 85% success, and the failures just step the item back down a
-    /// level - so nothing stops an item reaching level 100 and beyond. The success chance, the refund and forging's
-    /// break protection all shrink by the same compounding factor, so the failures that grow out of the lost success
-    /// increasingly destroy the item rather than lower it.
+    /// Past RefineDecayStartLevel every level makes a refinement harder (DecayFactor), or a skilled smith could keep
+    /// refining to level 100 and beyond.
     /// </summary>
     internal static class ForgingRefinement
     {
@@ -82,17 +79,9 @@ namespace ImpactfulSkills.patches
         }
 
         /// <summary>
-        /// The odds a refinement actually has, with the forging bonus applied. Success and refund gain their bonus
-        /// outright. The break reduction applies to the real break chance rather than to m_breakChance: that value
-        /// is 1.0 on the shipped idols, and lowering it does nothing until it drops below the failure chance, so
-        /// scaling it directly would leave every failure destroying the item until around level 80.
-        ///
-        /// decay is DecayFactor for the level being attempted. It scales success, refund and the break reduction
-        /// alike, and the break chance is worked out from the decayed success, so everything success loses becomes a
-        /// failure.
-        ///
-        /// Written back as m_breakChance this is exact - once it is at or below 1 - success, the chance of a break
-        /// is the value itself.
+        /// The odds a refinement actually has with the forging bonus and the decay for the level being attempted. The break
+        /// reduction applies to the real break chance: m_breakChance is 1.0 on the shipped idols, and lowering it does
+        /// nothing until it is below the failure chance.
         /// </summary>
         internal static RefineChances EffectiveChances(ItemDrop.ItemData.SharedData idol, float skillFactor, float decay) {
             RefineChances chances = new RefineChances();
@@ -116,13 +105,8 @@ namespace ImpactfulSkills.patches
         }
 
         /// <summary>
-        /// Piece.Requirement.GetAmount keeps climbing past the item's max quality, and a broken item is refunded off
-        /// it. That never mattered while every failure destroyed the item, but forging makes far higher levels
-        /// reachable - a level 105 black metal pickaxe broke for hundreds of black metal. An item above its normal max
-        /// level is priced as if it were at that level instead, unless CapRefinedBreakRefund is off.
-        ///
-        /// The cap is the item's own m_maxQuality rather than a fixed 4, so an item another mod gives more levels is
-        /// still priced up to its own maximum.
+        /// The highest level a broken item is refunded for: its own m_maxQuality, unless CapRefinedBreakRefund is off.
+        /// Piece.Requirement.GetAmount keeps climbing past it.
         /// </summary>
         private static int RefinedMaxQuality(int fallback) {
             if (ValConfig.EnableForging.Value == false || ValConfig.CapRefinedBreakRefund.Value == false) { return fallback; }
@@ -256,14 +240,9 @@ namespace ImpactfulSkills.patches
         }
 
         /// <summary>
-        /// Vanilla no longer rolls when the refinement is attempted. GetItemUpgradeChance seeds Unity's Random from a
-        /// seed the player keeps for each item and target level (the first one derived from the time the character was
-        /// created), draws the roll, and saves the next seed with the character - so every attempt's outcome is settled
-        /// before it is made, and a character's first attempt at a given item and level always lands the same way.
-        /// Drawing a fresh roll instead brings back the old behaviour, and leaves Unity's shared Random unseeded as well.
-        ///
-        /// Not tied to EnableForging: it changes the roll, not the odds. Reforged Potential makes its own roll and
-        /// never calls this, so it is unaffected either way.
+        /// Vanilla draws the roll from a seed saved with the character for each item and level, so every outcome is settled
+        /// before the attempt. This draws a fresh one, and leaves Unity's shared Random unseeded as well. Not tied to
+        /// EnableForging, since it changes the roll and not the odds.
         /// </summary>
         [HarmonyPatch(typeof(Player), nameof(Player.GetItemUpgradeChance))]
         private static class UnseededRollPatch

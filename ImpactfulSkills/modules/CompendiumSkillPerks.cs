@@ -51,7 +51,6 @@ namespace ImpactfulSkills.patches
             StringBuilder sb = new StringBuilder();
             foreach ((string name, Skills.SkillType skill, List<SkillPerks.Perk> perks) in sections) {
                 float level = player.GetSkillLevel(skill);
-                float factor = player.GetSkillFactor(skill);
                 string levelText = LocalizationManager.Instance.TryTranslate("$compendium_skill_level").Replace("{0}", Mathf.FloorToInt(level).ToString());
                 sb.Append("<color=orange>").Append(name).Append("</color>  ").Append(levelText).Append('\n');
 
@@ -59,7 +58,7 @@ namespace ImpactfulSkills.patches
                 foreach (SkillPerks.Perk perk in perks.OrderBy(perk => perk.Level?.Invoke() ?? 0f)) {
                     string perkName = LocalizationManager.Instance.TryTranslate(perk.Name);
                     string description = LocalizationManager.Instance.TryTranslate(perk.Description);
-                    if (perk.Reached(level, factor)) {
+                    if (perk.Reached(level)) {
                         sb.Append("<color=yellow>").Append(perkName).Append("</color>: ").Append(description).Append('\n');
                     } else {
                         string unlocksAt = LocalizationManager.Instance.TryTranslate("$compendium_perk_unlocks_at").Replace("{0}", Mathf.CeilToInt(perk.Level()).ToString());

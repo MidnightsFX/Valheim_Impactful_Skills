@@ -21,32 +21,27 @@ namespace ImpactfulSkills.patches
         [HarmonyPatch(typeof(Skills), nameof(Skills.RaiseSkill))]
         public static class AnnounceUnlocks
         {
-            private static void Prefix(Skills __instance, Skills.SkillType skillType, out (float level, float factor)? __state) {
+            private static void Prefix(Skills __instance, Skills.SkillType skillType, out float? __state) {
                 __state = null;
                 if (!ValConfig.EnableUnlockMessages.Value || !ValConfig.ShowUnlockMessages.Value) { return; }
                 if (__instance.m_player == null || __instance.m_player != Player.m_localPlayer || !SkillPerks.BySkill.ContainsKey(skillType)) { return; }
-                __state = Read(__instance.m_player, skillType);
+                __state = __instance.m_player.GetSkillLevel(skillType);
             }
 
-            private static void Postfix(Skills __instance, Skills.SkillType skillType, (float level, float factor)? __state) {
+            private static void Postfix(Skills __instance, Skills.SkillType skillType, float? __state) {
                 if (__state == null || __instance.m_player == null) { return; }
-                (float level, float factor) before = __state.Value;
-                (float level, float factor) after = Read(__instance.m_player, skillType);
+                float before = __state.Value;
+                float after = __instance.m_player.GetSkillLevel(skillType);
                 if (after == before) { return; }
 
                 List<string> lines = new();
                 foreach (SkillPerks.Perk perk in SkillPerks.BySkill[skillType]) {
-                    // Perks without a level work from level 0, so there is nothing to unlock.
-                    if (perk.Level == null || !perk.Enabled() || perk.Reached(before.level, before.factor) || !perk.Reached(after.level, after.factor)) { continue; }
+                    if (!perk.Enabled() || perk.Reached(before) || !perk.Reached(after)) { continue; }
                     lines.Add(LocalizationManager.Instance.TryTranslate("$unlock_message").Replace("{0}", LocalizationManager.Instance.TryTranslate(perk.Name)));
                 }
                 if (lines.Count > 0) {
                     __instance.m_player.Message(MessageHud.MessageType.Center, string.Join("\n", lines));
                 }
-            }
-
-            private static (float level, float factor) Read(Player player, Skills.SkillType skillType) {
-                return (player.GetSkillLevel(skillType), player.GetSkillFactor(skillType));
             }
         }
     }

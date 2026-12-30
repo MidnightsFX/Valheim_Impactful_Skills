@@ -29,7 +29,6 @@ namespace ImpactfulSkills
         {
             CustomLocalization Localization = ImpactfulSkills.Localization;
 
-            // Ensure localization folder exists
             string translationFolder = Path.Combine(BepInEx.Paths.ConfigPath, ValConfig.cfgFolder, LocalizationFolder);
             Directory.CreateDirectory(translationFolder);
 
@@ -59,7 +58,7 @@ namespace ImpactfulSkills
 
         private static void AddLocalization(CustomLocalization Localization, string embeddedResource, string language, string translationFile)
         {
-            // since I use comments in the localization that are not valid JSON those need to be stripped
+            // The embedded files have comments in them, which are not valid JSON.
             string cleaned_localization = CommentLine.Replace(ReadEmbeddedResourceFile(embeddedResource), "");
             Dictionary<string, string> internal_localization = SimpleJson.SimpleJson.DeserializeObject<Dictionary<string, string>>(cleaned_localization);
             // The embedded file is the source of truth for which tokens exist, and for the order they are written in.
@@ -76,7 +75,6 @@ namespace ImpactfulSkills
                 }
                 catch
                 {
-                    // The players file is not valid JSON, fall back to the embedded copy and overwrite it.
                     Logger.LogWarning($"'{translationFile}' could not be parsed, resetting it to the built in {language} localization.");
                     localization = internal_localization;
                     needs_write = true;
@@ -179,9 +177,6 @@ namespace ImpactfulSkills
             return segments[folder + 1];
         }
 
-        /// <summary>
-        /// This reads an embedded file resource name, these are all resources packed into the DLL
-        /// </summary>
         private static string ReadEmbeddedResourceFile(string filename)
         {
             using (var stream = typeof(ImpactfulSkills).Assembly.GetManifestResourceStream(filename))

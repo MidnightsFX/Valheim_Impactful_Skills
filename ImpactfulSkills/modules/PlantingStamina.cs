@@ -6,18 +6,8 @@ using UnityEngine;
 namespace ImpactfulSkills.patches
 {
     /// <summary>
-    /// Farming pays for the cultivator's stamina.
-    ///
-    /// Vanilla only ever hands back half of a placement's cost - GetBuildStamina subtracts
-    /// attackStamina * 0.5 * skillFactor whenever the held piece table has a skill, and the
-    /// cultivator's is Farming - so even a maxed farmer paid for every seed. PlantingCostStaminaReduction
-    /// stands in for that 0.5, which at the default of 1 means planting costs full price at Farming 0
-    /// and nothing at all at Farming 100.
-    ///
-    /// Multiplant asks this same method what one plant costs, so a grid of seeds costs exactly what
-    /// placing those seeds one at a time would have. Before, its extra plants were priced off a
-    /// hardcoded 10 stamina - double the cultivator's real 5 - which left multi-planting more
-    /// expensive per crop than vanilla planting no matter how high Farming climbed.
+    /// Vanilla takes up to half off a planting's stamina cost with Farming (GetBuildStamina). PlantingCostStaminaReduction
+    /// stands in for that half. Multiplant charges its extra plants through the same method.
     /// </summary>
     public static class PlantingStamina
     {
@@ -44,18 +34,15 @@ namespace ImpactfulSkills.patches
         }
 
         /// <summary>
-        /// Reduction actually in force. Clamped to vanilla's own 0.5 so a low config value can never
-        /// make planting more expensive than it is without the mod.
+        /// Never below vanilla's own, so that a low setting cannot make planting dearer than without the mod.
         /// </summary>
         private static float Reduction() {
             return Mathf.Clamp(ValConfig.PlantingCostStaminaReduction.Value, VanillaReduction, 1f);
         }
 
         /// <summary>
-        /// What a single plant costs right now, this patch included. Read through the game's own method
-        /// rather than recomputing it, so equipment and food stamina modifiers - and any other mod's
-        /// patches - count exactly as they will for the plant vanilla charges for itself. The fallback
-        /// repeats GetBuildStamina's own arithmetic, which loses only other mods' adjustments.
+        /// What a single plant costs right now, through the game's own method so that every modifier and other mod's patch
+        /// counts. The fallback repeats GetBuildStamina's arithmetic without other mods' changes.
         /// </summary>
         internal static float PerPlantCost(Player player) {
             if (player == null) { return 0f; }

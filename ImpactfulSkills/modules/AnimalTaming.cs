@@ -11,17 +11,13 @@ namespace ImpactfulSkills.patches
     /// Active taming: a creature being tamed stays calm around skilled players (past TamingCalmLevel), and food can be
     /// fed to it by hand for a share of its taming time, once per TamingHandFeedCooldown.
     ///
-    /// Creature AI and taming both run on the creature's owner, which is often not the player near it, and a player's
-    /// skill is only known on their own client. So every client writes its own Animal Handling level onto its player's
-    /// ZDO, which the owner reads for whichever player its AI is looking at, and for the player closest to it when
-    /// speeding up taming (AnimalWhisper.IncreaseTamingSpeed). Hand feeding is decided on the feeder's
+    /// Creature AI and taming both run on the creature's owner, which is often not the player near it, so the owner reads
+    /// that player's skill as their own client shares it (see SyncedSkills). Hand feeding is decided on the feeder's
     /// client with their own skill, and the owner is told how much progress to add (HandFeedRPC).
     /// </summary>
     public static class AnimalTaming
     {
         private const string HandFeedRPC = "ISKILL_HandFeed";
-        // On each player's ZDO, written by that player's own client.
-        private static readonly int AnimalHandlingLevelKey = "ISKILL_AnimalHandlingLevel".GetStableHashCode();
         // On the creature's ZDO, written by its owner. Shared, so a creature can only be hand fed once per cooldown by anyone.
         internal static readonly int HandFedTimeKey = "ISKILL_HandFedTime".GetStableHashCode();
 
@@ -50,46 +46,6 @@ namespace ImpactfulSkills.patches
         }
 
         /// <summary>
-        /// Writes the local player's level onto their ZDO. Only done when they spawn, since every spawn is a new ZDO,
-        /// and when the skill gains a level, so a boost from gear or a status effect is only picked up at the next of
-        /// those.
-        /// </summary>
-        private static void PublishLevel(Player player) {
-            if (player != Player.m_localPlayer || player.m_nview == null || !player.m_nview.IsValid()) { return; }
-            player.m_nview.GetZDO().Set(AnimalHandlingLevelKey, Mathf.FloorToInt(player.GetSkillLevel(AnimalWhisper.AnimalHandling)));
-        }
-
-        // Skills are loaded just before this, on the first spawn and on every respawn.
-        [HarmonyPatch(typeof(Player), nameof(Player.OnSpawned))]
-        public static class PublishLevelOnSpawn
-        {
-            private static void Postfix(Player __instance) {
-                PublishLevel(__instance);
-            }
-        }
-
-        [HarmonyPatch(typeof(Player), nameof(Player.OnSkillLevelup))]
-        public static class PublishLevelOnLevelUp
-        {
-            private static void Postfix(Player __instance, Skills.SkillType skill) {
-                if (skill == AnimalWhisper.AnimalHandling) { PublishLevel(__instance); }
-            }
-        }
-
-        private static int PublishedLevel(Player player) {
-            if (player.m_nview == null || !player.m_nview.IsValid()) { return 0; }
-            return player.m_nview.GetZDO().GetInt(AnimalHandlingLevelKey, 0);
-        }
-
-        /// <summary>
-        /// A player's skill factor for bonuses, from the level their own client published, so a creature's owner can
-        /// use the skill of whoever is near it.
-        /// </summary>
-        internal static float PublishedSkillFactor(Player player) {
-            return SkillCaps.BonusFactor(PublishedLevel(player) / 100f, ValConfig.AnimalHandlingBonusesPastLevel100);
-        }
-
-        /// <summary>
         /// On the creature's owner: whether it should ignore this player. Only while it is being tamed, which here means
         /// it is still fed or has food it can eat nearby, and only when it has not been attacked recently. Runs every
         /// frame for creatures with a target, so the cheap checks go first.
@@ -98,7 +54,7 @@ namespace ImpactfulSkills.patches
             if (!(target is Player player) || !CalmEnabled) { return false; }
             Tameable tameable = ai.m_tamable;
             if (tameable == null || ai.m_character == null || ai.m_character.IsTamed() || ai.HuntPlayer()) { return false; }
-            if (PublishedLevel(player) < ValConfig.TamingCalmLevel.Value) { return false; }
+            if (player.GetSyncedSkillLevel(AnimalWhisper.AnimalHandling) < ValConfig.TamingCalmLevel.Value) { return false; }
 
             CalmState state = calmStates.GetOrCreateValue(ai);
             if (Time.time - state.lastAttacked < ValConfig.TamingCalmAttackedCooldown.Value) { return false; }

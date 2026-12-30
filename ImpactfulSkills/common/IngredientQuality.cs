@@ -1,33 +1,22 @@
 using HarmonyLib;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 
 namespace ImpactfulSkills {
     /// <summary>
-    /// Shared machinery for the two features built on ingredient quality, plus the vanilla fix both of them
-    /// stand on.
-    ///
-    /// A handful of items carry a quality level that is not an upgrade level - the twelve fish (their size),
-    /// and the seven base Ashlands weapons that the infusion recipes eat. Vanilla checks whether you can
-    /// afford a recipe one quality tier at a time (Player.HaveRequirementItems takes the largest single tier
-    /// count, never the sum), but Player.ConsumeResources then removes with itemQuality -1, which matches any
-    /// tier in raw inventory order. So the check and the consumption disagree about which item is being spent,
-    /// and your best catch - or your fully upgraded Berzerkr axe - goes into a recipe a junk one would have
-    /// covered.
-    ///
-    /// Tier selection here is always the lowest tier that covers the whole cost, mirroring
-    /// Player.GetFirstRequiredItem. A rare ingredient is therefore only ever spent when it is the only one you
-    /// are carrying, and because both features pick their tier through this same function, what they pay out
-    /// and what gets consumed can never disagree. The one exception is a mod that takes over ConsumeResources
-    /// entirely (the craft from containers mods): consumption is then theirs, at vanilla's any tier.
+    /// Picks which quality of an ingredient a craft spends, for the features that pay out by it (Fishing, Crafting).
+    /// Fish carry a quality level (their size), and so do the base Ashlands weapons the infusion recipes use. Vanilla
+    /// checks that one quality tier covers a cost, but then removes any tier in inventory order, so a prize fish can go
+    /// into a recipe that a small one would have covered. Here the lowest tier that covers the cost is spent. Mods that
+    /// take over ConsumeResources (the craft from containers mods) still spend any tier.
     /// </summary>
     internal static class IngredientQuality {
 
         /// <summary>
-        /// What a recipe earns from the quality of what it eats. A recipe is one or the other, never both -
-        /// equipment gets crafted better rather than crafted twice.
+        /// What a recipe earns from the quality of its ingredients, one or the other.
         /// </summary>
         internal enum CraftMode {
             None,
@@ -37,24 +26,15 @@ namespace ImpactfulSkills {
             ItemQuality,
         }
 
-        // Per tier stack counts, reused between tier selections rather than reallocated - the crafting panel asks
-        // for a display amount every frame it is open. Indexed by quality, so it needs maxQuality + 1 entries, and
-        // it grows on demand so that a mod raising a max quality past vanilla's 5 cannot truncate the scan.
+        // Indexed by quality. Reused, since the crafting panel asks every frame it is open, and grown for mods that raise a
+        // max quality past vanilla's 5.
         private static int[] TierCounts = new int[6];
+        private static int[] SpareCounts = new int[6];
 
-        /// <summary>
-        /// Whether either half of the feature is on. The consumption fix below is shared, so it has to run for
-        /// either - if it did not, the quality we hand out and the item we take could come from different tiers.
-        /// </summary>
         internal static bool AnyFeatureEnabled {
             get { return ValConfig.EnableQualityIngredientScaling.Value || ValConfig.ScaleCraftedEquipmentQuality.Value; }
         }
 
-        /// <summary>
-        /// Whether a requirement is one whose tier we track at all. Ungated on purpose: picking the lowest tier
-        /// that covers the cost is a correctness fix, and it should apply to the Ashlands weapons just as much as
-        /// to fish.
-        /// </summary>
         internal static bool HasQuality(Piece.Requirement requirement) {
             if (requirement == null || requirement.m_resItem == null) { return false; }
 
@@ -62,9 +42,8 @@ namespace ImpactfulSkills {
         }
 
         /// <summary>
-        /// Whether a requirement may earn extra output. Gated to fish by default: handing out more of a result is
-        /// a much broader change than transferring a quality level, and without the restriction a mod that raises
-        /// m_maxQuality on ordinary materials would silently pull half the recipe book into it.
+        /// Whether a requirement may earn extra output. Only fish by default, since a mod that raises m_maxQuality on
+        /// ordinary materials would otherwise pull half the recipes in.
         /// </summary>
         internal static bool CarriesQuality(Piece.Requirement requirement) {
             if (HasQuality(requirement) == false) { return false; }
@@ -74,11 +53,9 @@ namespace ImpactfulSkills {
         }
 
         /// <summary>
-        /// Whether a craft at <paramref name="station"/> charges a requirement at all. Valheim 1.0's upgrader
-        /// stations spend only the requirements flagged m_upgraderResource and every other station spends only the
-        /// rest, but Piece.Requirement.GetAmount still prices an upgrader resource at its full m_amount - so any loop
-        /// over m_resources that means to reflect what a craft actually spends has to repeat the filter from
-        /// Player.ConsumeResources.
+        /// Whether a craft at this station charges a requirement, the same filter as Player.ConsumeResources: upgrader
+        /// stations spend only the requirements flagged m_upgraderResource, every other station only the rest.
+        /// Requirement.GetAmount prices both either way.
         /// </summary>
         internal static bool IsSpentAt(Piece.Requirement requirement, CraftingStation station) {
             if (requirement == null || requirement.m_resItem == null) { return false; }
@@ -87,11 +64,8 @@ namespace ImpactfulSkills {
         }
 
         /// <summary>
-        /// Which payout a recipe earns at <paramref name="station"/>, and for <see cref="CraftMode.Amount"/> the
-        /// index of the single quality bearing requirement to scale by. Only requirements the station actually
-        /// charges are counted. Field reads only, so an ineligible recipe drops out within a handful of dereferences
-        /// - there is deliberately no cache, since a recipe lookup table would need invalidating on every ObjectDB
-        /// reload.
+        /// Which payout a recipe earns at this station, and for <see cref="CraftMode.Amount"/> the index of the single
+        /// requirement to scale by.
         /// </summary>
         internal static CraftMode Classify(Recipe recipe, CraftingStation station, out int amountIndex) {
             amountIndex = -1;
@@ -115,10 +89,7 @@ namespace ImpactfulSkills {
             }
             if (qualityRequirements == 0) { return CraftMode.None; }
 
-            // An upgradeable result is equipment, which is the whole test - it avoids enumerating armor, tool,
-            // weapon, bow and shield item types, and it extends to anything a mod makes upgradeable. Averaging is
-            // well defined over any number of ingredients, so unlike the amount path this one has no ambiguity
-            // problem and the twelve fish of the fishing hat are welcome.
+            // An upgradeable result is equipment.
             if (recipe.m_item.m_itemData.m_shared.m_maxQuality > 1) {
                 return ValConfig.ScaleCraftedEquipmentQuality.Value ? CraftMode.ItemQuality : CraftMode.None;
             }
@@ -126,9 +97,6 @@ namespace ImpactfulSkills {
             if (ValConfig.EnableQualityIngredientScaling.Value == false) { return CraftMode.None; }
             // Two or more quality ingredients leaves no single tier to scale the amount by.
             if (qualityRequirements > 1 || scalableRequirements != 1) { return CraftMode.None; }
-            // Vanilla guards its own craft skill bonus on a stackable result for the same reason. Over crafting a
-            // non stacking result is safe (Inventory.CanAddItem counts empty slots, so the craft is refused with
-            // "$inventory_full" rather than losing items), but it is easy to find surprising, so it can be turned off.
             if (recipe.m_item.m_itemData.m_shared.m_maxStackSize <= 1 && ValConfig.ScaleNonStackingCraftOutputs.Value == false) { return CraftMode.None; }
 
             amountIndex = scalableIndex;
@@ -136,10 +104,8 @@ namespace ImpactfulSkills {
         }
 
         /// <summary>
-        /// How many of the selected recipe the crafting panel is currently offering. Replicates
-        /// InventoryGui.UpdateRecipe's own expression rather than reading m_multiCrafting, which is only set once
-        /// the craft is pressed - so both the amount preview and the quality preview price the same craft the
-        /// player is looking at.
+        /// How many of the selected recipe the crafting panel is offering. The expression from InventoryGui.UpdateRecipe,
+        /// since m_multiCrafting is only set once the craft is pressed.
         /// </summary>
         internal static int PanelCraftMultiplier() {
             InventoryGui gui = InventoryGui.instance;
@@ -149,9 +115,16 @@ namespace ImpactfulSkills {
         }
 
         /// <summary>
-        /// The lowest quality tier holding at least <paramref name="required"/> of the item, or 0 when no single
-        /// tier covers the cost. One pass over the inventory rather than a CountItems call per tier, but
-        /// replicating CountItems' filters exactly (localized name, world level, stack sizes) so that this cannot
+        /// Whether an item can go into a recipe without the player missing it: not worn, and carrying no custom data,
+        /// which is where Epic Loot keeps enchantments and this mod its masterwork and lightweight marks.
+        /// </summary>
+        private static bool IsSpare(ItemDrop.ItemData item) {
+            return item.m_equipped == false && (item.m_customData == null || item.m_customData.Count == 0);
+        }
+
+        /// <summary>
+        /// The lowest quality tier holding at least <paramref name="required"/> of the item, or 0 when none does. Tiers that
+        /// cover it with spare items alone come first. Filters items exactly as Inventory.CountItems does, so this cannot
         /// disagree with the affordability check in Player.HaveRequirementItems.
         /// </summary>
         internal static int SelectTier(Inventory inventory, ItemDrop.ItemData prototype, int required) {
@@ -164,16 +137,24 @@ namespace ImpactfulSkills {
             if (inventory == null || name == null || required <= 0) { return 0; }
 
             if (maxQuality <= 1) { return 0; }
-            if (TierCounts.Length < maxQuality + 1) { TierCounts = new int[maxQuality + 1]; }
+            if (TierCounts.Length < maxQuality + 1) {
+                TierCounts = new int[maxQuality + 1];
+                SpareCounts = new int[maxQuality + 1];
+            }
             Array.Clear(TierCounts, 0, maxQuality + 1);
+            Array.Clear(SpareCounts, 0, maxQuality + 1);
 
             foreach (ItemDrop.ItemData item in inventory.m_inventory) {
                 if (item == null || item.m_shared.m_name != name) { continue; }
                 if (item.m_worldLevel < Game.m_worldLevel) { continue; }
                 if (item.m_quality < 1 || item.m_quality > maxQuality) { continue; }
                 TierCounts[item.m_quality] += item.m_stack;
+                if (IsSpare(item)) { SpareCounts[item.m_quality] += item.m_stack; }
             }
 
+            for (int quality = 1; quality <= maxQuality; quality++) {
+                if (SpareCounts[quality] >= required) { return quality; }
+            }
             for (int quality = 1; quality <= maxQuality; quality++) {
                 if (TierCounts[quality] >= required) { return quality; }
             }
@@ -181,14 +162,8 @@ namespace ImpactfulSkills {
         }
 
         /// <summary>
-        /// Stands in for the m_inventory.RemoveItem call inside Player.ConsumeResources, taking the lowest quality
-        /// tier that covers the whole amount instead of whatever tier comes first in the inventory. The parameters
-        /// are that call's instance followed by its arguments, so swapping the call for this one is stack neutral.
-        ///
-        /// Tier selection is deterministic on inventory contents, so this agrees with what was handed out a few
-        /// lines earlier in DoCrafting by construction - nothing between the two touches the ingredient stacks.
-        /// Anything without a quality level, a caller that already chose a tier (itemQuality >= 0), or an amount no
-        /// single tier covers falls through to vanilla's own removal unchanged.
+        /// Stands in for the m_inventory.RemoveItem call inside Player.ConsumeResources. Anything without a quality level, a
+        /// caller that already chose a tier, or an amount no single tier covers goes to vanilla's own removal.
         /// </summary>
         internal static void RemoveItemAtLowestTier(Inventory inventory, string name, int amount, int itemQuality, bool worldLevelBased) {
             if (AnyFeatureEnabled && itemQuality < 0) {
@@ -198,24 +173,27 @@ namespace ImpactfulSkills {
                 int tier = held != null ? SelectTier(inventory, name, held.m_shared.m_maxQuality, amount) : 0;
                 if (tier > 0) {
                     Logger.LogDebug($"Consuming {amount} {name} from quality tier {tier}.");
-                    itemQuality = tier;
+                    // OrderBy copies the list, which RemoveItem changes.
+                    foreach (ItemDrop.ItemData item in inventory.m_inventory
+                        .Where(i => i.m_shared.m_name == name && i.m_quality == tier && (!worldLevelBased || i.m_worldLevel >= Game.m_worldLevel))
+                        .OrderBy(i => IsSpare(i) ? 0 : 1)) {
+                        int taken = Math.Min(item.m_stack, amount);
+                        inventory.RemoveItem(item, taken);
+                        amount -= taken;
+                        if (amount <= 0) { break; }
+                    }
+                    return;
                 }
             }
             inventory.RemoveItem(name, amount, itemQuality, worldLevelBased);
         }
 
         /// <summary>
-        /// Vanilla takes a single itemQuality for the whole requirement array, so it cannot ask for a quality 5
-        /// anglerfish and quality 1 bread dough in one call - passing 5 would match no bread and consume nothing.
-        /// This redirects the one removal inside its loop to <see cref="RemoveItemAtLowestTier"/>, which picks a tier
-        /// per requirement, and leaves vanilla's loop, upgrader station filter and amounts untouched.
+        /// ConsumeResources takes one itemQuality for all requirements, so the removal inside its loop is redirected.
         ///
-        /// This has to be a transpiler, not a replacing prefix. The craft from containers mods (CraftFromContainers,
-        /// AzuCraftyBoxes) take over ConsumeResources with a prefix that returns false, and HarmonyX still calls every
-        /// later prefix after one returns false - so a second replacing prefix charged the whole recipe again from the
-        /// player's inventory. Inside the method body, this is skipped along with the rest of vanilla whenever another
-        /// mod takes consumption over. Priority.Last lets a mod transpiling the same call (ValheimPlus's craft from
-        /// chests) rewrite the vanilla IL first, in which case the anchor is gone and this steps aside.
+        /// Not a replacing prefix: the craft from containers mods (CraftFromContainers, AzuCraftyBoxes) already use one, and
+        /// HarmonyX runs every later prefix after one returns false, so the recipe would be charged twice. Priority.Last
+        /// lets mods that transpile the same call (ValheimPlus) go first, and then this steps aside.
         /// </summary>
         [HarmonyPatch(typeof(Player), nameof(Player.ConsumeResources))]
         internal static class ConsumeQualityIngredientTierPatch {

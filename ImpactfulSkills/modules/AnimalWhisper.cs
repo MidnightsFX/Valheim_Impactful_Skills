@@ -22,7 +22,6 @@ namespace ImpactfulSkills.patches
             animalh.IncreaseStep = 0.1f;
             AnimalHandling = SkillManager.Instance.AddSkill(animalh);
             ConsoleSkillNames.Register(animalh);
-
         }
 
         public static void GiveNearbyBreedingXP(Vector3 position) {
@@ -43,27 +42,22 @@ namespace ImpactfulSkills.patches
         {
             private static void Postfix(Procreation __instance)
             {
-                if (ValConfig.EnableAnimalWhisper.Value == true) {
-                    GiveNearbyBreedingXP(__instance.transform.position);
-                }
+                GiveNearbyBreedingXP(__instance.transform.position);
             }
         }
 
         [HarmonyPatch(typeof(Procreation), nameof(Procreation.Procreate))]
         public static class AnimalBirthXP
         {
-            // Birth is inlined in Procreate: when pregnant & due it calls ResetPregnancy() (clearing
-            // the pregnant flag) then spawns the offspring. A pregnant -> not-pregnant transition across
-            // the call therefore means a birth occurred. The MakePregnant path is a separate call's
-            // else-branch, so the two never collide.
+            // Procreate gives birth inline: it clears the pregnancy, then spawns the offspring.
             private static void Prefix(Procreation __instance, out bool __state)
             {
-                __state = ValConfig.EnableAnimalWhisper.Value == true && __instance.IsPregnant();
+                __state = __instance.IsPregnant();
             }
 
             private static void Postfix(Procreation __instance, bool __state)
             {
-                if (__state && __instance.IsPregnant() == false) {
+                if (__state && !__instance.IsPregnant()) {
                     GiveNearbyBreedingXP(__instance.transform.position);
                 }
             }
@@ -93,38 +87,34 @@ namespace ImpactfulSkills.patches
             {
                 if (ValConfig.EnableAnimalWhisper.Value == false) { return; }
                 Player tamer = Player.GetClosestPlayer(__instance.transform.position, AnimalBonusStar.TameRange);
-                if (tamer == null || tamer.m_nview == null || tamer.m_nview.IsValid() == false) { return; }
+                if (tamer == null) { return; }
 
                 // (F - 1) so the factor is the total taming speed at level 100: F = 1 -> vanilla, F = 6 -> 6x.
-                float player_skill_factor = AnimalTaming.PublishedSkillFactor(tamer);
+                float player_skill_factor = SyncedBonusFactor(tamer);
                 float modified_time = time * (1f + player_skill_factor * (ValConfig.AnimalTamingSpeedFactor.Value - 1f));
                 Logger.LogDebug($"animal taming remaining time {time}, modified: {modified_time} by {tamer.GetPlayerName()}");
                 time = modified_time;
 
-                // A player's own ZDO is owned by their client. Handled in place when the owner is the tamer.
-                ZRoutedRpc.instance.InvokeRoutedRPC(tamer.m_nview.GetZDO().GetOwner(), TamingXPRPC);
+                GrantTamingXP(tamer);
             }
         }
 
+        private static float SyncedBonusFactor(Player player) => SkillCaps.BonusFactor(player.GetSyncedSkillFactor(AnimalHandling), ValConfig.AnimalHandlingBonusesPastLevel100);
+
+        private static void GrantTamingXP(Player player) {
+            if (player.m_nview == null || !player.m_nview.IsValid()) { return; }
+            // A player's own ZDO is owned by their client. Handled in place when that is this one.
+            ZRoutedRpc.instance.InvokeRoutedRPC(player.m_nview.GetZDO().GetOwner(), TamingXPRPC);
+        }
+
         /// <summary>
-        /// On the tamer's client: a little XP for each taming tick. The amount is this client's synced setting, not
+        /// On the player's own client: a little XP for a taming tick or a slaughtered animal. The amount is this client's synced setting, not
         /// something the owner sends.
         /// </summary>
         private static void RPC_TamingXP(long sender) {
             if (ValConfig.EnableAnimalWhisper.Value == false || Player.m_localPlayer == null) { return; }
             Player.m_localPlayer.RaiseSkill(AnimalHandling, ValConfig.AnimalTamingSkillGainRate.Value);
         }
-
-        // Should we patch the UI to display more precise information on taming time remaining? or leave that to other mods?
-
-        //[HarmonyPatch(typeof(Tameable), nameof(Tameable.DecreaseRemainingTime))]
-        //public static class IncreaseTamingEatFrequency
-        //{
-        //    private static void Postfix()
-        //    {
-
-        //    }
-        //}
 
         /// <summary>
         /// XP for honey pulled out of a hive. Called from the vanilla extract and, when ZenBeehive has
@@ -145,7 +135,7 @@ namespace ImpactfulSkills.patches
             if (ValConfig.EnableBeeBonuses.Value == false || Player.m_localPlayer == null || honey <= 0) { return 0; }
             if (Player.m_localPlayer.GetSkillLevel(AnimalHandling) < ValConfig.BetterBeesLevel.Value) { return 0; }
 
-            return RollBonusAmount(honey * ValConfig.BeeHoneyOutputIncreaseBySkill.Value * Player.m_localPlayer.GetBonusSkillFactor(AnimalHandling, ValConfig.AnimalHandlingBonusesPastLevel100));
+            return Util.RollAmount(honey * ValConfig.BeeHoneyOutputIncreaseBySkill.Value * Player.m_localPlayer.GetBonusSkillFactor(AnimalHandling, ValConfig.AnimalHandlingBonusesPastLevel100), ValConfig.AnimalHandlingFractionalDropsAsChance.Value);
         }
 
         /// <summary>
@@ -309,36 +299,21 @@ namespace ImpactfulSkills.patches
             }
         }
 
-
         /// <summary>
-        /// Rolls a fractional bonus amount into a whole number of items. With
-        /// AnimalHandlingFractionalDropsAsChance enabled the fraction becomes the chance of one more
-        /// item, so a bonus of 0.4 pays out a single item 40% of the time rather than rounding away to
-        /// nothing and leaving low skill levels with no bonus at all on small drops.
+        /// Whose skill a dying tamed animal counts for: whoever killed it, or the closest player when something else did.
+        /// Null when it is not tamed or they are out of range. Death runs on the animal's owner, often another player.
         /// </summary>
-        private static int RollBonusAmount(float bonus)
-        {
-            if (bonus <= 0f) { return 0; }
-            if (ValConfig.AnimalHandlingFractionalDropsAsChance.Value == false) {
-                return Mathf.RoundToInt(bonus);
-            }
-
-            int whole = Mathf.FloorToInt(bonus);
-            float remainder = bonus - whole;
-            if (remainder > 0f && UnityEngine.Random.value < remainder) { whole += 1; }
-            return whole;
+        private static Player SlaughteredBy(Character animal) {
+            if (!ValConfig.EnableAnimalWhisper.Value || animal == null || !animal.IsTamed()) { return null; }
+            Vector3 position = animal.transform.position;
+            Player player = animal.m_lastHit?.GetAttacker() as Player ?? Player.GetClosestPlayer(position, ValConfig.AnimalHandlingLootRange.Value);
+            return player != null && Vector3.Distance(player.transform.position, position) <= ValConfig.AnimalHandlingLootRange.Value ? player : null;
         }
 
         /// <summary>
-        /// Scales the loot of a tamed creature by the animal handling skill.
-        ///
-        /// This runs against the drop list vanilla has already finished calculating, so the bonus
-        /// inherits the creature's star level, the world resource rate and anything other loot mods
-        /// have added or rescaled, instead of re-deriving it from the raw CharacterDrop.m_drops
-        /// amounts. GenerateDropList is the single point both drop paths go through: the ragdoll one
-        /// (Character.OnDeath -> Ragdoll.Setup -> SaveLootList), which is what nearly every creature
-        /// actually uses, and the CharacterDrop.OnDeath fallback for creatures without a ragdoll.
-        /// Priority.Last so we are the final postfix to see the list.
+        /// Scales the loot of a tamed creature by the animal handling skill. Works on the finished drop list, so stars, the
+        /// world's resource rate and other loot mods all count, and both ways a creature drops loot (through its ragdoll,
+        /// or straight away) go through here.
         /// </summary>
         [HarmonyPatch(typeof(CharacterDrop), nameof(CharacterDrop.GenerateDropList))]
         public static class ScaleTamedAnimalLoot
@@ -346,31 +321,19 @@ namespace ImpactfulSkills.patches
             [HarmonyPriority(Priority.Last)]
             private static void Postfix(CharacterDrop __instance, List<KeyValuePair<GameObject, int>> __result)
             {
-                if (ValConfig.EnableAnimalWhisper.Value == false) { return; }
-                if (__instance == null || __result == null || __result.Count == 0) { return; }
-                if (Player.m_localPlayer == null) { return; }
+                if (__result == null || __result.Count == 0) { return; }
+                Player player = SlaughteredBy(__instance.GetComponent<Character>());
+                if (player == null) { return; }
 
-                // Only increase drops if the character is also tamed
-                Character character = __instance.GetComponent<Character>();
-                if (character == null || character.IsTamed() == false) { return; }
-
-                float distance = Vector3.Distance(Player.m_localPlayer.transform.position, __instance.transform.position);
-                if (distance > ValConfig.AnimalHandlingLootRange.Value) {
-                    Logger.LogDebug($"Player too far away from the tamed creature for increased loot: {distance}");
-                    return;
-                }
-
-                // (F - 1) so the factor is a true total multiplier: the amount vanilla calculated stays
-                // in the list and we add (F - 1) x it on top, scaled by skill. F = 1 -> vanilla,
-                // F = 3 -> 3x at level 100.
-                float bonus_factor = (ValConfig.TamedAnimalLootIncreaseFactor.Value - 1f) * Player.m_localPlayer.GetBonusSkillFactor(AnimalHandling, ValConfig.AnimalHandlingBonusesPastLevel100);
+                // (F - 1) since vanilla's own amount stays in the list, so F is the total at level 100.
+                float bonus_factor = (ValConfig.TamedAnimalLootIncreaseFactor.Value - 1f) * SyncedBonusFactor(player);
                 if (bonus_factor <= 0f) { return; }
 
                 for (int i = 0; i < __result.Count; i++) {
                     KeyValuePair<GameObject, int> entry = __result[i];
                     if (entry.Key == null || entry.Value <= 0) { continue; }
 
-                    int bonus = RollBonusAmount(entry.Value * bonus_factor);
+                    int bonus = Util.RollAmount(entry.Value * bonus_factor, ValConfig.AnimalHandlingFractionalDropsAsChance.Value);
                     if (bonus <= 0) { continue; }
 
                     // Vanilla caps each entry at 100 items, stay within that, but never reduce an
@@ -387,12 +350,8 @@ namespace ImpactfulSkills.patches
         {
             private static void Postfix(Tameable __instance)
             {
-                if (ValConfig.EnableAnimalWhisper.Value == false || Player.m_localPlayer == null || __instance == null) { return; }
-                // Slaughtering your own livestock teaches animal handling, killing a wild boar does not
-                if (__instance.gameObject.GetComponent<Character>()?.IsTamed() != true) { return; }
-                if (Vector3.Distance(Player.m_localPlayer.transform.position, __instance.transform.position) > ValConfig.AnimalHandlingLootRange.Value) { return; }
-
-                Player.m_localPlayer.RaiseSkill(AnimalHandling, ValConfig.AnimalTamingSkillGainRate.Value);
+                Player player = SlaughteredBy(__instance.m_character);
+                if (player != null) { GrantTamingXP(player); }
             }
         }
     }

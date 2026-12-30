@@ -1,16 +1,16 @@
 using HarmonyLib;
 using ImpactfulSkills.common;
+using UnityEngine;
 
 namespace ImpactfulSkills.patches
 {
     /// <summary>
-    /// Past FarmingBiomeUnrestrictedLevel, a farmer's plants no longer care which biome they are in.
+    /// Past FarmingBiomeUnrestrictedLevel, a farmer's plants grow in any biome. The permission is kept on the plant's ZDO,
+    /// since a plant's health is worked out by whoever owns it rather than whoever planted it.
     ///
-    /// The permission is stamped onto the plant's own ZDO the first time a qualifying player's client
-    /// evaluates it, the same way beehives earn theirs (AnimalWhisper.BehivesInAnyBiome). A plant's
-    /// health is worked out by whoever owns it rather than whoever planted it, so without something
-    /// recorded on the plant a field would live or die depending on which player happened to be
-    /// standing nearest to it.
+    /// The Deep North keeps its snow depth where other biomes keep tilled soil. Tilled ground there is snow too deep to
+    /// plant in, and clearing the snow leaves it untilled, so a crop could never be planted. There the snow only has to be
+    /// cleared, as for any building.
     /// </summary>
     public static class PlantBiome
     {
@@ -22,18 +22,13 @@ namespace ImpactfulSkills.patches
             internal Heightmap.Biome Biome;
             internal bool TolerateHeat;
             internal bool TolerateCold;
+            internal bool NeedCultivatedGround;
         }
 
         /// <summary>
-        /// UpdateHealth decides the biome, heat and cold questions inline and returns on the first
-        /// failure, so the least invasive way in is to widen the plant's own limits for the duration of
-        /// the call and put them back afterwards. Everything else the method weighs - cultivated
-        /// ground, sunlight, grow space, a wall for vines - still decides the outcome, and a plant that
-        /// is unhealthy for one of those reasons still reads as unhealthy.
-        ///
-        /// Heat and cold tolerance are relaxed alongside the biome mask on purpose: every crop prefab
-        /// ships with m_tolerateHeat and m_tolerateCold off, so lifting the mask alone would still bar
-        /// the Ashlands, the Mountains and the Deep North - three of the biomes "any biome" has to mean.
+        /// UpdateHealth checks biome, heat and cold inline, so the plant's own limits are widened for the length of the call.
+        /// Heat and cold too, since every crop has both tolerances off, which would still bar the Ashlands, the Mountains and
+        /// the Deep North.
         /// </summary>
         [HarmonyPatch(typeof(Plant), nameof(Plant.UpdateHealth))]
         public static class PlantsGrowInAnyBiome
@@ -47,10 +42,12 @@ namespace ImpactfulSkills.patches
                     Biome = __instance.m_biome,
                     TolerateHeat = __instance.m_tolerateHeat,
                     TolerateCold = __instance.m_tolerateCold,
+                    NeedCultivatedGround = __instance.m_needCultivatedGround,
                 };
                 __instance.m_biome = Heightmap.Biome.All;
                 __instance.m_tolerateHeat = true;
                 __instance.m_tolerateCold = true;
+                if (Heightmap.FindBiome(__instance.transform.position) == Heightmap.Biome.DeepNorth) { __instance.m_needCultivatedGround = false; }
             }
 
             private static void Postfix(Plant __instance, GrowLimits __state) {
@@ -58,7 +55,38 @@ namespace ImpactfulSkills.patches
                 __instance.m_biome = __state.Biome;
                 __instance.m_tolerateHeat = __state.TolerateHeat;
                 __instance.m_tolerateCold = __state.TolerateCold;
+                __instance.m_needCultivatedGround = __state.NeedCultivatedGround;
             }
+        }
+
+        /// <summary>
+        /// Vanilla's own check of the spot under the cursor. No vanilla plant is limited to a biome when it is placed, but
+        /// one added by another mod can be.
+        /// </summary>
+        [HarmonyPatch(typeof(Player), nameof(Player.UpdatePlacementGhost))]
+        public static class PlantsPlacedInAnyBiome
+        {
+            private static void Prefix(Player __instance, out (Piece Ghost, Heightmap.Biome OnlyInBiome, bool CultivatedGroundOnly) __state) {
+                __state = default;
+                GameObject ghost = __instance.m_placementGhost;
+                if (ghost == null || ghost.GetComponent<Plant>() == null || !LocalPlayerIsUnrestricted()) { return; }
+
+                Piece piece = ghost.GetComponent<Piece>();
+                __state = (piece, piece.m_onlyInBiome, piece.m_cultivatedGroundOnly);
+                piece.m_onlyInBiome = Heightmap.Biome.None;
+                if (Heightmap.FindBiome(ghost.transform.position) == Heightmap.Biome.DeepNorth) { piece.m_cultivatedGroundOnly = false; }
+            }
+
+            private static void Postfix((Piece Ghost, Heightmap.Biome OnlyInBiome, bool CultivatedGroundOnly) __state) {
+                if (__state.Ghost == null) { return; }
+                __state.Ghost.m_onlyInBiome = __state.OnlyInBiome;
+                __state.Ghost.m_cultivatedGroundOnly = __state.CultivatedGroundOnly;
+            }
+        }
+
+        internal static bool LocalPlayerIsUnrestricted() {
+            return ValConfig.EnableFarmingBiomeUnrestricted.Value && Player.m_localPlayer != null &&
+                Player.m_localPlayer.GetSkillLevel(Skills.SkillType.Farming) >= ValConfig.FarmingBiomeUnrestrictedLevel.Value;
         }
 
         private static bool IsBiomeUnrestricted(Plant plant) {
@@ -69,10 +97,7 @@ namespace ImpactfulSkills.patches
             if (zdo == null) { return false; }
             if (zdo.GetBool(BiomeFreeFlag, false)) { return true; }
 
-            if (Player.m_localPlayer == null ||
-                Player.m_localPlayer.GetSkillLevel(Skills.SkillType.Farming) < ValConfig.FarmingBiomeUnrestrictedLevel.Value) {
-                return false;
-            }
+            if (!LocalPlayerIsUnrestricted()) { return false; }
 
             // Only an owner's write travels to the rest of the network. A guest still gets the relaxed
             // check for its own view of the plant, and stamps it for good the moment it owns it.

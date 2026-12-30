@@ -1,6 +1,4 @@
 ﻿using HarmonyLib;
-using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
 
 namespace ImpactfulSkills.patches {
@@ -9,15 +7,13 @@ namespace ImpactfulSkills.patches {
         internal class BlockPower_Patch { 
             [HarmonyPostfix]
             static void Postfix(float skillFactor, ref float __result) {
-                if (ValConfig.EnableBlocking.Value != true || Player.m_localPlayer == null) { return; }
+                if (!ValConfig.BlockingActive || Player.m_localPlayer == null) { return; }
 
                 if (Player.m_localPlayer.GetSkillLevel(Skills.SkillType.Blocking) >= ValConfig.BlockPowerRequiredLevel.Value) {
-                    float baseBlock = __result / (1f + (skillFactor) * 0.5f); // Vanilla block
+                    float baseBlock = __result / (1f + skillFactor * 0.5f);
                     // Our share stops at its level 100 value unless BlockingBonusesPastLevel100 is on (see SkillCaps), but
                     // never drops below what vanilla already gave a skill boosted past 100.
-                    __result = Mathf.Max(__result, baseBlock + baseBlock * SkillCaps.BonusFactor(skillFactor, ValConfig.BlockingBonusesPastLevel100) * ValConfig.BlockPowerFactor.Value); // its configuraable!
-                    // noisey
-                    //Logger.LogDebug($"Blocking bonus enabled | original: {baseBlock}, improved {__result}");
+                    __result = Mathf.Max(__result, baseBlock + baseBlock * SkillCaps.BonusFactor(skillFactor, ValConfig.BlockingBonusesPastLevel100) * ValConfig.BlockPowerFactor.Value);
                 }
             }
         }
@@ -25,9 +21,7 @@ namespace ImpactfulSkills.patches {
         /// <summary>
         /// Gives back a share of the stamina a block cost. Vanilla charges m_blockStaminaDrain scaled by how much of the
         /// shield's block power the hit used (a parry charges m_perfectBlockStaminaDrain instead), then equipment and
-        /// status effects adjust it. The refund used to be a share of the full m_blockStaminaDrain whatever was charged,
-        /// so blocking a hit well under your block power gave back more stamina than it took. It is now a share of what
-        /// the block's charges took, counted by CountBlockStaminaCharge.
+        /// status effects adjust it. So the refund is a share of what was charged, counted by CountBlockStaminaCharge.
         /// </summary>
         [HarmonyPatch(typeof(Humanoid), nameof(Humanoid.BlockAttack))]
         internal class BlockStaminaGain_Patch {
@@ -42,7 +36,7 @@ namespace ImpactfulSkills.patches {
                 __state = false;
                 if (Player.m_localPlayer == null || __instance != Player.m_localPlayer) { return; }
                 StaminaCharged = 0f;
-                CountingCharges = ValConfig.EnableBlocking.Value == true;
+                CountingCharges = ValConfig.BlockingActive;
                 // Vanilla's own parry test, made before it runs.
                 ItemDrop.ItemData blocker = __instance.GetCurrentBlocker();
                 __state = blocker != null && blocker.m_shared.m_timedBlockBonus > 1f && __instance.m_blockTimer != -1f && __instance.m_blockTimer < 0.25f;
@@ -52,10 +46,7 @@ namespace ImpactfulSkills.patches {
             static void Postfix(Humanoid __instance, bool __result, bool __state) {
                 if (Player.m_localPlayer == null || __instance != Player.m_localPlayer) { return; }
                 CountingCharges = false;
-                if (ValConfig.EnableBlocking.Value != true || (!__result)) { return; }
-
-                // no stam gain on parry if configed
-                if (ValConfig.EnableParryStaminaGain.Value != true && __state == true) { return; }
+                if (!ValConfig.BlockingActive || !__result || (__state && !ValConfig.EnableParryStaminaGain.Value)) { return; }
 
                 float skillLevel = Player.m_localPlayer.GetSkillLevel(Skills.SkillType.Blocking);
                 if (skillLevel >= ValConfig.BlockStaminaGainRequiredLevel.Value && StaminaCharged > 0f) {

@@ -7,25 +7,13 @@ using UnityEngine;
 namespace ImpactfulSkills.compatibility {
 
     /// <summary>
-    /// ZenBeehive replaces the beehive's one shot extract with a container UI: it transpiles the
-    /// Beehive.Extract() call out of Beehive.Interact and opens a virtual inventory instead, so
-    /// RPC_Extract never runs and the honey is moved out a stack at a time (or eaten straight out of
-    /// the hive). The harvest XP and the honey bonus both have to be rebuilt around that.
+    /// ZenBeehive replaces the beehive's one shot extract with a container, so RPC_Extract never runs and honey leaves a
+    /// stack at a time. The container fills itself from the honey level and writes what is left back into the hive, so a
+    /// bonus in it would be stored as real honey and the hive would refill itself.
     ///
-    /// The bonus honey is shown in the hive, the same as it is without ZenBeehive, but it cannot be
-    /// handed over the same way. Without ZenBeehive the harvester spawns it themselves when the hive
-    /// owner reports what came out. ZenBeehive's container instead reads the honey level to fill itself
-    /// and then writes whatever is left back into the hive with ResetLevel + IncreseLevel, so a bonus
-    /// added to that read would be stored as real honey and the container would reload from the inflated
-    /// number again - a hive would refill itself every time one honey was dragged out.
-    ///
-    /// So the bonus is shown, but never stored. AnimalWhisper only ever adds it to a read that has been
-    /// armed for display (the hover text, and the container load below), and the write back subtracts it
-    /// again so the hive ZDO only ever holds real honey. Bonus honey is taken last, so every item the
-    /// player pulls out costs the hive one real honey until it is empty and the rest of what they get is
-    /// the bonus. Each hive's rolled bonus is remembered against the honey level it was rolled for, which
-    /// keeps the hover text, the container and the arithmetic the player can see (it had 6, I took 2, it
-    /// has 4) all agreeing with each other.
+    /// So the bonus is shown but never stored: AnimalWhisper only adds it to a read armed for display (the hover text and
+    /// the container load below), and the write back takes it out again. Bonus honey is taken last, and each hive's rolled
+    /// bonus is remembered for its honey level, so the hover text and the container agree.
     /// </summary>
     internal static class ZenBeehive {
         internal const string PluginGUID = "ZenDragon.ZenBeehive";
@@ -36,18 +24,14 @@ namespace ImpactfulSkills.compatibility {
         private const string UpdateHoneyMethod = "UpdateHoneyFromInventory";
 
         /// <summary>
-        /// True once ZenBeehive is handling extraction, whether or not we managed to hook it. The
-        /// unscoped honey bonus has to stay off either way, since it is the container reload that turns
-        /// it into duplication.
+        /// True while ZenBeehive is installed, whether or not its container could be patched.
         /// </summary>
         internal static bool HandlesExtraction => Modcheck.IsZenBeehiveEnabled;
 
         private static bool? bonus_supported;
 
         /// <summary>
-        /// Showing the bonus in the hive is all or nothing: without the write back that takes it out
-        /// again, putting it in the container would let ZenBeehive store it as real honey. If either
-        /// half is missing we fall back to granting the harvest XP and nothing else.
+        /// Whether both the container load and the write back were found. Without either, only the harvest XP is granted.
         /// </summary>
         internal static bool BonusSupported {
             get {
@@ -89,11 +73,8 @@ namespace ImpactfulSkills.compatibility {
         }
 
         /// <summary>
-        /// Puts the bonus in the container, the same bonus AnimalWhisper already shows in the hover text,
-        /// so a hive reads the same before it is opened as it does once the container is up. ZenBeehive
-        /// fills it from a single GetHoneyLevel call, so arming that call is enough, and letting their own
-        /// code do the adding matters: VirtualInventory rejects items added to the container from anywhere
-        /// else.
+        /// Puts the bonus in the container through ZenBeehive's own GetHoneyLevel call, since its VirtualInventory rejects
+        /// items added from anywhere else.
         /// </summary>
         [HarmonyPatch]
         internal static class ContainerShowsBonus {
@@ -110,11 +91,8 @@ namespace ImpactfulSkills.compatibility {
         }
 
         /// <summary>
-        /// The write back, and the only place the honey that left the hive can be counted. ZenBeehive
-        /// funnels take all, dragging a stack out, eating honey straight from the container and dropping
-        /// it on the ground into UpdateHoneyFromInventory, which hands the container's remaining
-        /// contents to SetHoneyLevel. That count still has the bonus in it, so it comes back out here
-        /// before the hive stores it.
+        /// The write back, which every way of taking honey from the container goes through, so also where the harvest is
+        /// counted. The count still has the bonus in it.
         /// </summary>
         [HarmonyPatch]
         internal static class ContainerHarvest {
@@ -138,9 +116,6 @@ namespace ImpactfulSkills.compatibility {
 
                 int taken = Mathf.Max(0, (real + bonus) - in_container);
 
-                // What the player leaves behind, minus the part of it that was only ever on display.
-                // Clamped to what the hive holds as well, because the container cannot legitimately be
-                // carrying more real honey than that however it came to be holding it.
                 int real_left = Mathf.Clamp(in_container - bonus, 0, real);
                 AnimalWhisper.RememberShownHoneyBonus(hive, real_left, in_container - real_left);
                 level = real_left;

@@ -1,11 +1,7 @@
 ﻿using HarmonyLib;
 using ImpactfulSkills.common;
-using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Reflection.Emit;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace ImpactfulSkills.patches
 {
@@ -18,7 +14,7 @@ namespace ImpactfulSkills.patches
             [HarmonyPatch(nameof(Character.UpdateWalking))]
             // See SneakSpeedPatch - same reasoning, m_runSpeed is just as attractive an anchor.
             [HarmonyPriority(Priority.First)]
-            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions /*, ILGenerator generator*/)
+            static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
             {
                 var codeMatcher = new CodeMatcher(instructions);
                 // Add onto the run speed instead of replacing the field load, so that other mods
@@ -38,9 +34,8 @@ namespace ImpactfulSkills.patches
 
             public static float RunSpeedBonus(Character __instance)
             {
-                if (ValConfig.EnableRun.Value == true && Player.m_localPlayer != null && __instance == Player.m_localPlayer) {
-                    float player_skill_factor = Player.m_localPlayer.GetBonusSkillFactor(Skills.SkillType.Run, ValConfig.RunBonusesPastLevel100);
-                    return ValConfig.RunSpeedFactor.Value * (player_skill_factor * 100f);
+                if (ValConfig.EnableRun.Value && Player.m_localPlayer != null && __instance == Player.m_localPlayer) {
+                    return ValConfig.RunSpeedFactor.Value * Player.m_localPlayer.GetBonusSkillLevel(Skills.SkillType.Run, ValConfig.RunBonusesPastLevel100);
                 }
                 return 0f;
             }

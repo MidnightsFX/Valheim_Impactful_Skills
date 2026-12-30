@@ -15,7 +15,7 @@ namespace ImpactfulSkills.patches
             [HarmonyTranspiler]
             [HarmonyPatch("UpdateSwimming")]
             public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions) {
-                CodeMatcher codeMatcher = new CodeMatcher(instructions, (ILGenerator)null);
+                CodeMatcher codeMatcher = new CodeMatcher(instructions);
                 if (codeMatcher.TryMatchStartForward("Unable to patch Swim skill movement increase.",
                     new CodeMatch(OpCodes.Ldfld, AccessTools.Field(typeof (Character), "m_swimSpeed"))
                 )) {
@@ -28,30 +28,26 @@ namespace ImpactfulSkills.patches
             }
 
             public static float ModifySwimSpeedbySkill(Character __instance) {
-                if (!ValConfig.EnableSwimming.Value) { return __instance.m_swimSpeed; }
-                float skillFactor = __instance.GetSkillFactor(Skills.SkillType.Swim);
-                if (ValConfig.SwimSpeedRequiredLevel.Value > skillFactor*100) { return __instance.m_swimSpeed; }
-                float swim_increase_speed = 1 + (ValConfig.SwimmingSpeedFactor.Value * SkillCaps.BonusFactor(skillFactor, ValConfig.SwimmingBonusesPastLevel100));
-                return __instance.m_swimSpeed + swim_increase_speed;
+                // Creatures swim through here too.
+                if (!ValConfig.EnableSwimming.Value || __instance is not Player || __instance.GetSkillLevel(Skills.SkillType.Swim) < ValConfig.SwimSpeedRequiredLevel.Value) { return __instance.m_swimSpeed; }
+                return __instance.m_swimSpeed + 1f + ValConfig.SwimmingSpeedFactor.Value * __instance.GetBonusSkillFactor(Skills.SkillType.Swim, ValConfig.SwimmingBonusesPastLevel100);
             }
         }
 
         [HarmonyPatch(typeof(Player))]
         public static class SwimmingReduceStaminaCostPatch
         {
-            //[HarmonyEmitIL("./dumps")]
             [HarmonyTranspiler]
             [HarmonyPatch("OnSwimming")]
             public static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
             {
-                CodeMatcher codeMatcher = new CodeMatcher(instructions, (ILGenerator)null);
+                CodeMatcher codeMatcher = new CodeMatcher(instructions);
                 if (codeMatcher.TryMatchStartForward("Unable to patch Swim Stamina cost reduction.",
                     new CodeMatch(OpCodes.Mul),
                     new CodeMatch(OpCodes.Callvirt, AccessTools.Method(typeof(Character), nameof(Character.UseStamina)))
                 )) {
                     codeMatcher.Advance(1)
                     .InsertAndAdvance(
-                        // new CodeInstruction(OpCodes.Ldarg_0),
                         Transpilers.EmitDelegate(ModifySwimCost)
                     );
                 }
@@ -60,11 +56,9 @@ namespace ImpactfulSkills.patches
 
             public static float ModifySwimCost(float swimCost) {
                 if (!ValConfig.EnableSwimming.Value || !ValConfig.EnableSwimStaminaCostReduction.Value || Player.m_localPlayer == null) { return swimCost; }
-                float skillFactor = Player.m_localPlayer.GetSkillFactor(Skills.SkillType.Swim);
-                if (ValConfig.SwimStaminaReductionLevel.Value > skillFactor * 100) { return swimCost; }
+                if (Player.m_localPlayer.GetSkillLevel(Skills.SkillType.Swim) < ValConfig.SwimStaminaReductionLevel.Value) { return swimCost; }
                 // Stops at 100% even past level 100, so swimming never pays stamina back.
-                float modified_swim_cost_factor = (1f - Mathf.Clamp01(ValConfig.SwimStaminaCostReductionFactor.Value * SkillCaps.BonusFactor(skillFactor, ValConfig.SwimmingBonusesPastLevel100))) * swimCost;
-                return modified_swim_cost_factor;
+                return swimCost * (1f - Mathf.Clamp01(ValConfig.SwimStaminaCostReductionFactor.Value * Player.m_localPlayer.GetBonusSkillFactor(Skills.SkillType.Swim, ValConfig.SwimmingBonusesPastLevel100)));
             }
         }
 
@@ -117,7 +111,7 @@ namespace ImpactfulSkills.patches
             }
 
             private static IEnumerable<CodeInstruction> PassSwimCheckThrough(IEnumerable<CodeInstruction> instructions, string failureMessage, params CodeInstruction[] check) {
-                CodeMatcher codeMatcher = new CodeMatcher(instructions, (ILGenerator)null);
+                CodeMatcher codeMatcher = new CodeMatcher(instructions);
                 if (codeMatcher.TryMatchStartForward(failureMessage, new CodeMatch(OpCodes.Call, IsSwimmingMethod))) {
                     codeMatcher.Advance(1).InsertAndAdvance(check);
                 }
@@ -145,12 +139,12 @@ namespace ImpactfulSkills.patches
 
             private static bool EquipmentUnlocked(Humanoid humanoid) {
                 if (!ValConfig.EnableSwimming.Value || !ValConfig.EnableSwimEquipment.Value || humanoid is not Player) { return false; }
-                return humanoid.GetSkillFactor(Skills.SkillType.Swim) * 100f >= ValConfig.SwimEquipmentRequiredLevel.Value;
+                return humanoid.GetSkillLevel(Skills.SkillType.Swim) >= ValConfig.SwimEquipmentRequiredLevel.Value;
             }
 
             private static bool RangedUnlocked(Humanoid humanoid) {
                 if (!ValConfig.EnableSwimRangedWeapons.Value || !EquipmentUnlocked(humanoid)) { return false; }
-                return humanoid.GetSkillFactor(Skills.SkillType.Swim) * 100f >= ValConfig.SwimRangedWeaponsRequiredLevel.Value;
+                return humanoid.GetSkillLevel(Skills.SkillType.Swim) >= ValConfig.SwimRangedWeaponsRequiredLevel.Value;
             }
 
             private static bool IsRangedWeapon(ItemDrop.ItemData item) {

@@ -1,4 +1,5 @@
 using HarmonyLib;
+using ImpactfulSkills.common;
 using Jotunn.Configs;
 using Jotunn.Managers;
 using System;
@@ -17,11 +18,11 @@ namespace ImpactfulSkills.patches
     {
         public static Skills.SkillType ForgingSkill = 0;
 
-        private static HashSet<string> Tier1Stations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private static HashSet<string> Tier2Stations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> Tier1Stations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> Tier2Stations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static Dictionary<string, float> StationXPWeights = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
-        private static HashSet<string> NoXPItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private static HashSet<string> MetalIngredients = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> NoXPItems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> MetalIngredients = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         public static void SetupForgingSkill() {
             SkillConfig forging = new SkillConfig();
@@ -39,25 +40,16 @@ namespace ImpactfulSkills.patches
             ForgingSkill = SkillManager.Instance.AddSkill(forging);
             ConsoleSkillNames.Register(forging);
 
-            Tier1Stations = ParseNameList(ValConfig.StationBonusTier1Stations.Value);
-            Tier2Stations = ParseNameList(ValConfig.StationBonusTier2Stations.Value);
+            Util.LoadNames(ValConfig.StationBonusTier1Stations.Value, Tier1Stations);
+            Util.LoadNames(ValConfig.StationBonusTier2Stations.Value, Tier2Stations);
             StationXPWeights = ParseStationXPWeights(ValConfig.ForgingStationXPWeights.Value);
-            NoXPItems = ParseNameList(ValConfig.ForgingNoXPItems.Value);
-            MetalIngredients = ParseNameList(ValConfig.ForgingMetalIngredients.Value);
-            ValConfig.StationBonusTier1Stations.SettingChanged += (s, e) => Tier1Stations = ParseNameList(ValConfig.StationBonusTier1Stations.Value);
-            ValConfig.StationBonusTier2Stations.SettingChanged += (s, e) => Tier2Stations = ParseNameList(ValConfig.StationBonusTier2Stations.Value);
+            Util.LoadNames(ValConfig.ForgingNoXPItems.Value, NoXPItems);
+            Util.LoadNames(ValConfig.ForgingMetalIngredients.Value, MetalIngredients);
+            ValConfig.StationBonusTier1Stations.SettingChanged += (s, e) => Util.LoadNames(ValConfig.StationBonusTier1Stations.Value, Tier1Stations);
+            ValConfig.StationBonusTier2Stations.SettingChanged += (s, e) => Util.LoadNames(ValConfig.StationBonusTier2Stations.Value, Tier2Stations);
             ValConfig.ForgingStationXPWeights.SettingChanged += (s, e) => StationXPWeights = ParseStationXPWeights(ValConfig.ForgingStationXPWeights.Value);
-            ValConfig.ForgingNoXPItems.SettingChanged += (s, e) => NoXPItems = ParseNameList(ValConfig.ForgingNoXPItems.Value);
-            ValConfig.ForgingMetalIngredients.SettingChanged += (s, e) => MetalIngredients = ParseNameList(ValConfig.ForgingMetalIngredients.Value);
-        }
-
-        private static HashSet<string> ParseNameList(string value) {
-            HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string entry in value.Split(',')) {
-                string name = entry.Trim();
-                if (name.Length > 0) { names.Add(name); }
-            }
-            return names;
+            ValConfig.ForgingNoXPItems.SettingChanged += (s, e) => Util.LoadNames(ValConfig.ForgingNoXPItems.Value, NoXPItems);
+            ValConfig.ForgingMetalIngredients.SettingChanged += (s, e) => Util.LoadNames(ValConfig.ForgingMetalIngredients.Value, MetalIngredients);
         }
 
         /// <summary>
@@ -111,15 +103,8 @@ namespace ImpactfulSkills.patches
         }
 
         /// <summary>
-        /// GetLevel only ever runs for the local player's own crafting: the recipe gate (RequiredCraftingStation),
-        /// the station level shown in the crafting panel, repairs, and AddKnownStation's recipe discovery.
-        ///
-        /// That last one records the boosted level in the player's known stations on purpose. Recipes are only
-        /// listed once the player knows a station of their minimum level, so leaving it out would make the bonus
-        /// unlock recipes that never show up. A recipe learned this way behaves as it does in vanilla after an
-        /// extension is destroyed - still listed, not craftable until the level is back.
-        ///
-        /// Build range is untouched, it counts extensions directly rather than asking for the level.
+        /// GetLevel only runs for the local player's own crafting. AddKnownStation records the boosted level too, on purpose:
+        /// recipes are only listed once the player knows a station of their minimum level.
         /// </summary>
         [HarmonyPatch(typeof(CraftingStation), nameof(CraftingStation.GetLevel))]
         private static class StationLevelBonusPatch
