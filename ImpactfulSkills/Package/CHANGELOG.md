@@ -14,6 +14,7 @@
 - Fixes parts of the crafting, cooking and voyager skills staying on when the skill is turned off.
 - The Sneaking skill now only quiets your movement, not your attacks or building.
 - Adds a single setting that turns off every combat bonus.
+- Fixes a conflict with UnderTheSea that stopped parts of it from loading.
 ```
 
 **0.29.0**

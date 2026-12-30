@@ -14,6 +14,7 @@ namespace ImpactfulSkills.compatibility {
         public static bool IsReforgedPotentialEnabled { get; private set; }
         public static bool IsStarLevelSystemEnabled { get; private set; }
         public static bool IsSkillsReworkedEnabled { get; private set; }
+        public static bool IsUnderTheSeaEnabled { get; private set; }
         internal static bool OtherFarmingGridModPresent { get; private set; }
 
         internal static void CheckModCompat() {
@@ -26,6 +27,8 @@ namespace ImpactfulSkills.compatibility {
                 IsStarLevelSystemEnabled = plugins.ContainsKey(StarLevelSystem.PluginGUID);
                 IsSkillsReworkedEnabled = plugins.ContainsKey(SkillsReworked.PluginGUID);
                 OtherFarmingGridModPresent = FarmingGridMods.Any(plugins.ContainsKey);
+                IsUnderTheSeaEnabled = plugins.ContainsKey(UnderTheSea.PluginGUID);
+                if (IsUnderTheSeaEnabled) { UnderTheSea.FindSettings(); }
             } catch (Exception ex) {
                 Logger.LogWarning($"Unable to check mod compatibility: {ex.Message}");
             }

@@ -119,6 +119,8 @@ The run skill now increases your movement speed when running. Instead of only re
 - 50 - Swimming uses less stamina, up to 50% less at level 100 (configurable with SwimStaminaReductionLevel and SwimStaminaCostReductionFactor).
 - 75 - Ranged weapons and attacks work in the water too: bows, crossbows, magic staffs, bombs, thrown spears and casting a fishing rod. Until then they are put away when you start swimming, and a spear can stab but not be thrown (configurable with EnableSwimRangedWeapons and SwimRangedWeaponsRequiredLevel).
 
+With UnderTheSea installed, its Use Equipment in Water setting lets everyone use any item in the water, whatever their swimming level. Turn that setting off to have the levels above decide instead.
+
 ### Voyager (new skill)
 
 Voyager increases your potential speed when sailing in a boat. Along with increasing your ability to handle close hauling, when sailing almost against the wind.

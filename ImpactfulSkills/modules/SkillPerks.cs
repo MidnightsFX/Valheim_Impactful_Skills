@@ -176,11 +176,11 @@ namespace ImpactfulSkills.patches
                 () => ValConfig.EnableSwimming.Value && ValConfig.EnableSwimStaminaCostReduction.Value,
                 () => ValConfig.SwimStaminaReductionLevel.Value);
             Add(Skills.SkillType.Swim, "$unlock_swim_equipment",
-                () => ValConfig.EnableSwimming.Value && ValConfig.EnableSwimEquipment.Value,
+                () => ValConfig.EnableSwimming.Value && ValConfig.EnableSwimEquipment.Value && !compatibility.UnderTheSea.AllowsEquipment,
                 () => ValConfig.SwimEquipmentRequiredLevel.Value);
             // Ranged weapons also need the equipment level.
             Add(Skills.SkillType.Swim, "$unlock_swim_ranged",
-                () => ValConfig.EnableSwimming.Value && ValConfig.EnableSwimEquipment.Value && ValConfig.EnableSwimRangedWeapons.Value,
+                () => ValConfig.EnableSwimming.Value && ValConfig.EnableSwimEquipment.Value && ValConfig.EnableSwimRangedWeapons.Value && !compatibility.UnderTheSea.AllowsEquipment,
                 () => Mathf.Max(ValConfig.SwimRangedWeaponsRequiredLevel.Value, ValConfig.SwimEquipmentRequiredLevel.Value));
 
             Add(Skills.SkillType.Crafting, "$unlock_durability_saves",

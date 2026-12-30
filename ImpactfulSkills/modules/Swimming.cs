@@ -1,6 +1,8 @@
 ﻿using HarmonyLib;
 using ImpactfulSkills.common;
+using ImpactfulSkills.compatibility;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using UnityEngine;
@@ -72,6 +74,7 @@ namespace ImpactfulSkills.patches
             private static readonly MethodInfo IsSwimmingMethod = AccessTools.Method(typeof(Character), nameof(Character.IsSwimming));
 
             [HarmonyTranspiler]
+            [HarmonyAfter(UnderTheSea.PluginGUID)]
             [HarmonyPatch(typeof(Humanoid), "UpdateEquipment")]
             public static IEnumerable<CodeInstruction> KeepHandItems(IEnumerable<CodeInstruction> instructions) {
                 return PassSwimCheckThrough(instructions, "Unable to patch keeping equipment while swimming.",
@@ -80,6 +83,7 @@ namespace ImpactfulSkills.patches
             }
 
             [HarmonyTranspiler]
+            [HarmonyAfter(UnderTheSea.PluginGUID)]
             [HarmonyPatch(typeof(Humanoid), nameof(Humanoid.EquipItem))]
             public static IEnumerable<CodeInstruction> AllowEquip(IEnumerable<CodeInstruction> instructions) {
                 return PassSwimCheckThrough(instructions, "Unable to patch equipping while swimming.",
@@ -89,8 +93,11 @@ namespace ImpactfulSkills.patches
             }
 
             [HarmonyTranspiler]
+            [HarmonyAfter(UnderTheSea.PluginGUID)]
             [HarmonyPatch(typeof(Player), "Update")]
             public static IEnumerable<CodeInstruction> AllowShowHandItems(IEnumerable<CodeInstruction> instructions) {
+                // UnderTheSea takes this check out, and its compatibility patch on ShowHandItems stands in for it.
+                if (Modcheck.IsUnderTheSeaEnabled && !instructions.Any(i => i.Calls(IsSwimmingMethod))) { return instructions; }
                 return PassSwimCheckThrough(instructions, "Unable to patch showing equipment while swimming.",
                     new CodeInstruction(OpCodes.Ldarg_0),
                     Transpilers.EmitDelegate(SwimmingKeepsHandItemsHidden));
@@ -100,7 +107,7 @@ namespace ImpactfulSkills.patches
             [HarmonyPrefix]
             [HarmonyPatch(typeof(Humanoid), nameof(Humanoid.StartAttack))]
             public static bool BlockRangedAttacks(Humanoid __instance, bool secondaryAttack, ref bool __result) {
-                if (!ValConfig.EnableSwimming.Value || !ValConfig.EnableSwimEquipment.Value) { return true; }
+                if (!ValConfig.EnableSwimming.Value || !ValConfig.EnableSwimEquipment.Value || UnderTheSea.AllowsEquipment) { return true; }
                 if (!__instance.IsPlayer() || !__instance.IsSwimming() || __instance.IsOnGround()) { return true; }
                 ItemDrop.ItemData weapon = __instance.GetCurrentWeapon();
                 if (weapon == null) { return true; }
@@ -132,6 +139,7 @@ namespace ImpactfulSkills.patches
             }
 
             private static bool CanHoldInWater(Humanoid humanoid, ItemDrop.ItemData item, ItemDrop.ItemData otherItem) {
+                if (UnderTheSea.AllowsEquipment) { return true; }
                 if (!EquipmentUnlocked(humanoid)) { return false; }
                 if (!IsRangedWeapon(item) && !IsRangedWeapon(otherItem)) { return true; }
                 return RangedUnlocked(humanoid);

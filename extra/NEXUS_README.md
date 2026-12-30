@@ -147,6 +147,8 @@ The run skill now increases your movement speed when running. Instead of only re
 [*]75 - Ranged weapons and attacks work in the water too: bows, crossbows, magic staffs, bombs, thrown spears and casting a fishing rod. Until then they are put away when you start swimming, and a spear can stab but not be thrown (configurable with EnableSwimRangedWeapons and SwimRangedWeaponsRequiredLevel).[/*]
 [/list]
 
+With UnderTheSea installed, its Use Equipment in Water setting lets everyone use any item in the water, whatever their swimming level. Turn that setting off to have the levels above decide instead.
+
 
 [size=4][b]Voyager (new skill)[/b][/size]
 
