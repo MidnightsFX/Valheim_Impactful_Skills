@@ -19,7 +19,7 @@ All of the below effects are [b]configurable[/b]! Want it to be more powerful or
 
 When a skill level-up unlocks one of these features, its name is shown in the middle of the screen, eg "Rockbreaker unlocked!". Server admins can turn this off for everyone with EnableUnlockMessages, and each player can turn it off for themselves with ShowUnlockMessages.
 
-The compendium has a Skill Perks page that lists every skill this mod changes, your level in it, and each of its perks with a short explanation. Perks you have not reached yet are greyed out with the level they unlock at, and anything the server has turned off is left out.
+Point at a skill in the skills window, or select it with a gamepad, to see its perks in a panel beside the window: what each one does and the level it unlocks at. Perks you have not reached yet are greyed out, and anything the server has turned off is left out. Each player can turn the panel off for themselves with ShowSkillPerksPanel. The compendium's Skill Perks page lists the same for every skill at once.
 
 AOE harvesting, AOE mining, rock breaker and multi-planting can all be switched off and on again at any time with the AOE toggle key (N by default).
 

@@ -1,3 +1,9 @@
+**0.31.0**
+---
+```
+- Adds detailed level and description text for all skill perks to the Skills UI menu
+```
+
 **0.30.0**
 ---
 ```

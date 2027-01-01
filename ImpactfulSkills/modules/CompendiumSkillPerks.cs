@@ -2,7 +2,6 @@ using HarmonyLib;
 using Jotunn.Managers;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using UnityEngine;
 
@@ -17,8 +16,6 @@ namespace ImpactfulSkills.patches
     /// </summary>
     internal static class CompendiumSkillPerks
     {
-        private const string LockedColor = "#8C8C8C";
-
         [HarmonyPatch(typeof(TextsDialog), nameof(TextsDialog.UpdateTextsList))]
         private static class AddSkillPerksPage
         {
@@ -39,11 +36,10 @@ namespace ImpactfulSkills.patches
 
         private static string BuildPage(Player player) {
             List<(string name, Skills.SkillType skill, List<SkillPerks.Perk> perks)> sections = new();
-            foreach (KeyValuePair<Skills.SkillType, List<SkillPerks.Perk>> entry in SkillPerks.BySkill) {
-                if (DisabledSkills.IsHidden(entry.Key)) { continue; }
-                List<SkillPerks.Perk> enabled = entry.Value.Where(perk => perk.Enabled()).ToList();
+            foreach (Skills.SkillType skill in SkillPerks.BySkill.Keys) {
+                List<SkillPerks.Perk> enabled = SkillPerks.EnabledFor(skill);
                 if (enabled.Count == 0) { continue; }
-                sections.Add((LocalizationManager.Instance.TryTranslate(ConsoleSkillNames.NameToken(entry.Key)), entry.Key, enabled));
+                sections.Add((LocalizationManager.Instance.TryTranslate(ConsoleSkillNames.NameToken(skill)), skill, enabled));
             }
             // Alphabetical in the player's own language, like the rest of the compendium.
             sections.Sort((a, b) => string.Compare(a.name, b.name, StringComparison.CurrentCultureIgnoreCase));
@@ -51,18 +47,15 @@ namespace ImpactfulSkills.patches
             StringBuilder sb = new StringBuilder();
             foreach ((string name, Skills.SkillType skill, List<SkillPerks.Perk> perks) in sections) {
                 float level = player.GetSkillLevel(skill);
-                string levelText = LocalizationManager.Instance.TryTranslate("$compendium_skill_level").Replace("{0}", Mathf.FloorToInt(level).ToString());
-                sb.Append("<color=orange>").Append(name).Append("</color>  ").Append(levelText).Append('\n');
+                sb.Append("<color=orange>").Append(name).Append("</color>  ").Append(SkillPerks.LevelText(level)).Append('\n');
 
-                // Stable, so perks unlocking at the same level keep the order SkillPerks lists them in.
-                foreach (SkillPerks.Perk perk in perks.OrderBy(perk => perk.Level?.Invoke() ?? 0f)) {
+                foreach (SkillPerks.Perk perk in perks) {
                     string perkName = LocalizationManager.Instance.TryTranslate(perk.Name);
                     string description = LocalizationManager.Instance.TryTranslate(perk.Description);
                     if (perk.Reached(level)) {
                         sb.Append("<color=yellow>").Append(perkName).Append("</color>: ").Append(description).Append('\n');
                     } else {
-                        string unlocksAt = LocalizationManager.Instance.TryTranslate("$compendium_perk_unlocks_at").Replace("{0}", Mathf.CeilToInt(perk.Level()).ToString());
-                        sb.Append("<color=").Append(LockedColor).Append('>').Append(perkName).Append(" (").Append(unlocksAt).Append("): ").Append(description).Append("</color>\n");
+                        sb.Append("<color=").Append(SkillPerks.LockedColor).Append('>').Append(perkName).Append(" (").Append(perk.UnlocksAtText).Append("): ").Append(description).Append("</color>\n");
                     }
                 }
                 sb.Append('\n');

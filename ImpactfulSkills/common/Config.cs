@@ -30,6 +30,7 @@ namespace ImpactfulSkills
         // Unlock messages show only while both the server allows them and the player wants them.
         public static ConfigEntry<bool> EnableUnlockMessages;
         public static ConfigEntry<bool> ShowUnlockMessages;
+        public static ConfigEntry<bool> ShowSkillPerksPanel;
 
         // Category based global toggles for combat bonuses
         // consider adding category based toggles for each skill type if they get more bonuses
@@ -363,6 +364,7 @@ namespace ImpactfulSkills
                 new KeyboardShortcut(UnityEngine.KeyCode.N),
                 "Hotkey to toggle AOE harvesting, AOE mining and AOE planting on/off. In the crafting window it instead toggles whether what you craft is made lightweight, once your forging is high enough.");
             ShowUnlockMessages = BindClientConfig("Client config", "ShowUnlockMessages", true, "Shows a message in the middle of the screen when one of your skill level-ups unlocks one of this mod's features, if the server allows it with EnableUnlockMessages.");
+            ShowSkillPerksPanel = BindClientConfig("Client config", "ShowSkillPerksPanel", true, "Shows a panel beside the skills window with the perks of the skill you point at, what they do and when they unlock. The compendium's Skill Perks page is there either way.");
 
             EnableUnlockMessages = BindServerConfig("Notifications", "EnableUnlockMessages", true, "Shows each player a message in the middle of the screen when a skill level-up unlocks one of this mod's features. Turning this off hides them for everyone; each player can also turn them off for themselves with ShowUnlockMessages.");
 

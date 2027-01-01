@@ -1,13 +1,15 @@
 using ImpactfulSkills.modules.Multiplant;
+using Jotunn.Managers;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace ImpactfulSkills.patches
 {
     /// <summary>
-    /// Every perk this mod gives a skill, shared by the unlock messages (UnlockMessages) and the compendium page that
-    /// lists them (CompendiumSkillPerks).
+    /// Every perk this mod gives a skill, shared by the unlock messages (UnlockMessages), the panel beside the skills
+    /// window (SkillPerksPanel) and the compendium page that lists them all (CompendiumSkillPerks).
     ///
     /// A perk only counts while the toggles its feature checks are on. Runtime toggles such as the AOE hotkey are left out.
     /// The level to compare is the boosted one (see SkillCaps), so gear or a status effect can unlock a perk early.
@@ -23,6 +25,21 @@ namespace ImpactfulSkills.patches
             public Func<float> Level;
             public string Description => Name + "_description";
             public bool Reached(float skillLevel) => Level == null || skillLevel >= Level();
+            public int UnlockLevel => Level == null ? 0 : Mathf.CeilToInt(Level());
+            public string UnlocksAtText => LocalizationManager.Instance.TryTranslate("$compendium_perk_unlocks_at").Replace("{0}", UnlockLevel.ToString());
+        }
+
+        internal const string LockedColor = "#8C8C8C";
+
+        internal static string LevelText(float level) => LocalizationManager.Instance.TryTranslate("$compendium_skill_level").Replace("{0}", Mathf.FloorToInt(level).ToString());
+
+        /// <summary>
+        /// The perks a skill has with the current settings, in the order they unlock. Empty for a skill that is turned off.
+        /// </summary>
+        internal static List<Perk> EnabledFor(Skills.SkillType skill) {
+            if (DisabledSkills.IsHidden(skill) || !BySkill.TryGetValue(skill, out List<Perk> all)) { return new List<Perk>(); }
+            // Stable, so perks unlocking at the same level keep the order Build lists them in.
+            return all.Where(perk => perk.Enabled()).OrderBy(perk => perk.UnlockLevel).ToList();
         }
 
         // Equipping and unequipping gets faster past WeaponSkillEquipRequiredLevel for an item of any skill, so this

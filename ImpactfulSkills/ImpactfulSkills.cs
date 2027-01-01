@@ -34,7 +34,7 @@ namespace ImpactfulSkills
     {
         public const string PluginGUID = "MidnightsFX.ImpactfulSkills";
         public const string PluginName = "ImpactfulSkills";
-        public const string PluginVersion = "0.30.0";
+        public const string PluginVersion = "0.31.0";
 
         public ValConfig cfg;
         // Set in Awake, not here: a static initialiser can run before BepInEx has registered this plugin, and Jotunn
